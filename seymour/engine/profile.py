@@ -38,6 +38,16 @@ from seymour.engine.adapter import EngineCapabilities, GenerationRequest
 logger = logging.getLogger(__name__)
 
 STATE_PREFIX = "model_profile:"
+# Bumped whenever a probe changes what it measures: a stored profile from
+# an older probe is re-measured, not trusted (2 = the thinking probe asks
+# for thinking explicitly, 2026-09-16 — the old one sent no template
+# argument and a Qwen3.8 that decides per question answered "4" with no
+# reasoning, so every MLX-served model was profiled as unable to think).
+PROBE_VERSION = 2
+# A question a thinking model reasons about before answering: the probe
+# must SEE the channel, and a trivial one ("2+2") never opens it.
+_THINK_PROBE = ("A train leaves at 9:40 and arrives at 12:05 the same day. "
+                "How many minutes is the trip? Think it through, then answer with the number.")
 # A trivial tool spec for the template probe — the shape is what is tested.
 _PROBE_TOOL = [{"type": "function", "function": {"name": "ping", "description": "ping",
                                                   "parameters": {"type": "object", "properties": {}}}}]
@@ -54,6 +64,7 @@ class ModelProfile:
     system_prompt_measured: bool          # tokenizer-counted, or chars/4
     source: str                           # "measured" | "assumed"
     measured_at: float = 0.0
+    probe_version: int = 0                # PROBE_VERSION that measured it
 
     # ---- the defaults the profile decides ---------------------------------
     @property
@@ -85,7 +96,7 @@ def assumed(caps: EngineCapabilities, system_prompt: str) -> ModelProfile:
     return ModelProfile(model_id=caps.model_id, context_tokens=caps.context_per_slot, vision=caps.supports_vision,
                         tools_in_template=bool(caps.supports_tools), thinking_channel=None,
                         system_prompt_tokens=len(system_prompt) // 4, system_prompt_measured=False,
-                        source="assumed", measured_at=time.time())
+                        source="assumed", measured_at=time.time(), probe_version=PROBE_VERSION)
 
 
 def load(model_id: str) -> ModelProfile | None:
@@ -93,9 +104,11 @@ def load(model_id: str) -> ModelProfile | None:
     if not raw:
         return None
     try:
-        return ModelProfile(**json.loads(raw))
+        stored = ModelProfile(**json.loads(raw))
     except (json.JSONDecodeError, TypeError):
         return None
+    # An older probe's answer is not this probe's answer: re-measure.
+    return stored if stored.probe_version == PROBE_VERSION else None
 
 
 def save(profile: ModelProfile) -> None:
@@ -123,8 +136,13 @@ async def measure(engine, caps: EngineCapabilities, system_prompt: str, reuse: b
     # ---- the thinking channel ------------------------------------------------
     channel = None
     try:
-        request = GenerationRequest(messages=[{"role": "user", "content": "What is 2+2? Answer briefly."}],
-                                    max_tokens=48, temperature=0.0)
+        # Thinking asked for explicitly (the executor asks the same way
+        # when a run's effort is on) and a question that needs it; the
+        # field name arrives on the first reasoning delta, so a short
+        # cap is enough — the probe is not waiting for the answer.
+        request = GenerationRequest(messages=[{"role": "user", "content": _THINK_PROBE}],
+                                    max_tokens=160, temperature=0.0,
+                                    template_kwargs={"enable_thinking": True})
         async for _ in engine.stream(request):
             pass
         channel = request.stats.get("thinking_field")
@@ -143,7 +161,7 @@ async def measure(engine, caps: EngineCapabilities, system_prompt: str, reuse: b
     profile = ModelProfile(model_id=caps.model_id, context_tokens=caps.context_per_slot, vision=caps.supports_vision,
                            tools_in_template=tools_ok, thinking_channel=channel,
                            system_prompt_tokens=tokens, system_prompt_measured=measured,
-                           source="measured", measured_at=time.time())
+                           source="measured", measured_at=time.time(), probe_version=PROBE_VERSION)
     save(profile)
     logger.info("profile: %s", profile.summary())
     return profile

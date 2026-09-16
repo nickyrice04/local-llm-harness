@@ -1300,3 +1300,102 @@ solar system)." This round:
     (4,076 / 4,231 prompt tokens, none cached), 37.6 tok/s decode, 77 output
     tokens; handshake 4 slots concurrent at 3.46× overlap. Same prompt on
     the 27B + MTP earlier: 30–31 tok/s, TTFT 2.5–3.0 s, 77 % cache hit.
+  - PARITY RUN (evals/results/compare-parity-flash-2026-09-15.md): ONE
+    server (mlx-vlm 0.7.1 on 8082, Flash-Next 4-bit, table on SSD), effort
+    medium on both sides, both rows flagged PARITY, the dsh SDK sent the
+    model's exact path as `model` (mlx-vlm swaps models by name otherwise
+    — a new runner rule). `code-make-it-fast`: Seymour 1.00 in 90 s with
+    8 tool calls (2,252 ms → 9 ms, checksum unchanged; TTFT 4.43 s; 61,827
+    prompt tokens over 8 rounds, none cached — the cache-retention item
+    above, in numbers); dsh 0.25 in 16 s with ZERO tool events —
+    textstats.py untouched. Read that as "dsh's SDK agent made no tool
+    call against this model on this server", not as a harness win: the
+    SDK's agent talks OpenAI tool calling and Qwen3.8 answers in its XML
+    dialect (mlx-vlm 0.7.1 ships a Qwen tool parser, but 0 events is what
+    the SDK reported). A comparison that counts needs dsh's own Web UI
+    route (pi-ai, whose route settings map the dialect) pointed at
+    Seymour's engine — the runner now records enough to prove or refute
+    parity either way. The full six-task set on Flash-Next is ROADMAP #1.
+
+
+## 2026-09-16 — what the Part 15 eval exposed before it graded anything
+
+The one subagent's first pass at the four-task suite (xlsx, pptx, three.js,
+Python — evals/judge/overhaul2-subagent.md) died on a session limit before
+writing a report, but its run records survived under
+`evals/results/overhaul2-tasks-before-fix/`, and they are the most useful
+thing it produced: three harness defects, each visible in a trace, none of
+which a green test suite had caught. Fixed this morning, with tests, before
+the suite was run again (the "after" numbers follow in the next entry).
+
+  - PROSE THEN AN XML CALL WAS READ AS A QUOTATION. Two of the four tasks
+    (xlsx and Python) ended after ONE round, twice each, with zero tools:
+    the model wrote "I'll start by loading the xlsx skill…" and then the
+    call in Qwen3.8's XML dialect. The executor's trailing-call check
+    (a call at the END of a prose reply counts; prose AFTER a call means
+    the model was quoting its protocol) judged the residue after
+    stripping JSON objects only — the XML block WAS the residue, so the
+    round was "prose", the run finished, and the reply the person saw
+    ended in a raw `<tool_call>` block. `_trailing_call` now strips
+    both dialects; `_CALL_OPENS` also opens on a bare `<function=`.
+  - A JSON-LOOKING PARAMETER VALUE HIJACKED THE PARSER. The pptx run's
+    `todo_write` call carried its list inside `<parameter=todos>`; the
+    JSON scanner ran first, dug `{"content": …, "status": …}` out of the
+    value as "the object", found no tool name, and the call was refused
+    (one repair round; the model then apologised for a "rejected
+    format"). `parse_call` now takes the XML form first whenever
+    `<function=` opens before any `{`.
+  - EFFORT WAS A NO-OP ON EVERY MLX-SERVED MODEL. All four runs were
+    requested at effort medium and ran with thinking OFF (`run_start`
+    → `inference.effort: off`). The chain: the MLX engine's stream never
+    reported the reasoning field's name (only llama-server's did), so
+    the profile measured "thinking channel none", and the executor —
+    honestly, by its own rule — forced thinking off. Worse, the probe
+    itself was blind: it sent "What is 2+2?" with no template argument,
+    and a Qwen3.8 that decides per question answered "4" with no
+    reasoning even with thinking allowed. Now: the MLX stream records
+    `reasoning_content` (mlx-vlm 0.7.1 streams it, and `reasoning`
+    beside it); the probe asks for thinking explicitly with a question
+    that needs it; stored profiles carry a `probe_version`, so every
+    install re-measures once. After the restart the boot log reads
+    "thinking channel reasoning_content" for Flash-Next.
+  - EFFORT LEVELS ON mlx-vlm COLLAPSE TO ON/OFF (measured, same
+    question at temperature 0, direct to the child on 8082): off →
+    394 tokens of prose and no answer line; low / medium / xhigh →
+    IDENTICAL replies (133 completion tokens, 355 reasoning
+    characters, "145"). mlx-vlm 0.7.1's server has no
+    `chat_template_kwargs` plumbing at all — only a top-level
+    `enable_thinking` — so `reasoning_effort` never reaches the
+    template there. On mlx-lm and llama-server the kwargs do reach it
+    (the 27B measurements of 2026-09-15). The composer's four levels
+    are honest as "off vs on" on this server; ROADMAP #10.
+  - SMALLER: add-on snapshot ids collided inside one millisecond (a
+    revert takes its undo snapshot right after the one it restores),
+    which overwrote the snapshot being restored — caught only when the
+    test suite ran fast enough. Ids are unique now.
+  - THEN THE FIX EXPOSED A FOURTH: with thinking finally ON, the first
+    xlsx run died in round 4 as "the model stalled (no tokens for
+    120s)" — 3 tools in, right after the skill document landed. The
+    engines relay only `content` deltas; the reasoning stream (mlx-vlm
+    sends `reasoning_content` per token) was invisible to the executor's
+    watchdog, so two minutes of legitimate thinking read as silence.
+    Now both engines stamp `stats["last_activity"]` and count
+    `stats["reasoning_chars"]` on every reasoning delta; `_watched`
+    judges silence against activity and yields a heartbeat while
+    reasoning flows; the loop turns heartbeats into a `thinking` frame
+    (chars · seconds) so the reply placeholder reads "thinking… 4,120
+    characters · 38 s" instead of "…"; every `model_result` event
+    records `reasoning_chars`. (With thinking off — every MLX run until
+    today — this could never trigger, which is why 120 s "covered" it.)
+  - AND A FIFTH, ON THE VERY NEXT RUN: sampled at temperature 0.7 the
+    model hybridised the dialects — `<tool_call>` `<function=tool>` then
+    a CORRECT JSON object then `</parameter>` `</invoke>` — and the
+    residue check saw the alien tags as prose. Tag-like debris is now
+    stripped before the residue is judged (the object inside is the
+    call), and a reply that ENDS with a call-shaped fragment that still
+    parses to nothing gets one repair round naming the reason ("it could
+    not be parsed" / "it named a tool that does not exist here (fly)")
+    and the documented shape — the same one-shot `repaired` the
+    whole-reply path already had. Prose after the fragment still means
+    a quotation and is left alone.
+  - Suite: 198 passed (six new tests).

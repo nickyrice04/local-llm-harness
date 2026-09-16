@@ -18,6 +18,7 @@ talks to the EngineAdapter interface. Three responsibilities:
 # asyncio for the readiness poll; json for SSE frames; logging for the trail.
 import asyncio
 import json
+import time
 import logging
 # subprocess launches llama-server as a child process we own.
 import subprocess
@@ -583,7 +584,12 @@ class LlamaCppEngine(EngineAdapter):
                     # model profile reads this field name (never assumes it).
                     if delta.get("reasoning_content"):
                         req.stats.setdefault("thinking_field", "reasoning_content")
+                        # Activity for the executor's watchdog (a thinking
+                        # model is not a stalled one) and the round's count.
+                        req.stats["reasoning_chars"] = req.stats.get("reasoning_chars", 0) + len(delta["reasoning_content"])
+                        req.stats["last_activity"] = time.monotonic()
                     if text := delta.get("content"):
+                        req.stats["last_activity"] = time.monotonic()
                         yield text
         finally:
             self._release(slot, req.cache_key)

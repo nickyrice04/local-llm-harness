@@ -1,0 +1,1 @@
+Write stats.py with a CLI that reads a CSV file and prints per-column mean, median and standard deviation for the numeric columns; write tests for it, run them, and make the tests pass before you hand it over.

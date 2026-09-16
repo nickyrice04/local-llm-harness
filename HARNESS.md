@@ -522,6 +522,18 @@ TemplateError; `none` disables). `off` is sent as `enable_thinking:
 false`, which every Qwen template knows; a level rides as
 `reasoning_effort`, which older templates ignore (so on Qwen3.6 every
 level means "on"). The old `thinking` name still resolves as an alias.
+Whether a level can mean anything at all is MEASURED, not assumed: the
+model profile (`engine/profile.py`) asks the engine for thinking with a
+question that needs it and records the field the reasoning arrives in
+(`reasoning_content` on llama-server, mlx-lm and mlx-vlm); a model with
+no channel runs with thinking off whatever the picker says, and the
+trace's `run_start` records the effective value. Profiles carry a
+`probe_version`, so a changed probe re-measures every stored model once
+(2026-09-16: the first probe never saw the channel on MLX servers, and
+effort was silently a no-op there — NOTES.md). One honest limit remains:
+mlx-vlm's server forwards only `enable_thinking` to the template, so on
+that server low / medium / xhigh are one level (measured identical at
+temperature 0; ROADMAP #10).
 
 **`/` and `@`.** Commands (`routes/chat.py::COMMANDS`, served at
 `/api/commands` so the menu and the router never disagree): `/compact`

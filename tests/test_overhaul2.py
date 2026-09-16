@@ -347,3 +347,94 @@ def test_the_printed_code_nudge_needs_write_intent():
     reply = "It prints:\n```\nHello, World!\n```"
     assert _printed_code_not_written(reply, "read hello_world.py and tell me what it prints") is False
     assert _printed_code_not_written(reply, "write hello_world.py that prints hello") is True
+
+
+# ---- What the first Overhaul-2 eval run exposed (2026-09-16) ------------------------------------
+
+def test_the_xml_call_wins_over_a_json_looking_parameter_value():
+    """A todo list inside an XML parameter is a VALUE, not the call:
+    parse_call must not dig the inner {"content": …} out as the object."""
+    text = ('<tool_call>\n<function=todo_write>\n<parameter=todos>\n'
+            '[{"content": "Write make_deck.py", "status": "in_progress"}, {"content": "Run it", "status": "pending"}]\n'
+            '</parameter>\n</function>\n</tool_call>')
+    call = tools.parse_call(text)
+    assert call["tool"] == "todo_write"
+    assert call["args"]["todos"].startswith('[{"content": "Write make_deck.py"')
+    # A JSON call that merely MENTIONS the XML form inside a string still parses as JSON.
+    json_call = '{"tool": "write_file", "args": {"path": "a.md", "content": "use <function=x> syntax"}}'
+    assert tools.parse_call(json_call)["tool"] == "write_file"
+
+
+def test_a_trailing_xml_call_after_prose_is_the_call():
+    """"I'll start by …" then an XML call: the call, not a quotation."""
+    from seymour.run_executor import _CALL_OPENS, _looks_truncated, _trailing_call
+    catalog = {"use_skill": object(), "list_files": object(), "run_command": object()}
+    reply = ("I'll start by loading the xlsx skill and inspecting the dirty CSV.\n\n"
+             "<tool_call>\n<function=use_skill>\n<parameter=name>\nxlsx-openpyxl\n</parameter>\n</function>\n</tool_call>\n"
+             "<tool_call>\n<function=list_files>\n<parameter=path>\n.\n</parameter>\n</function>\n</tool_call>")
+    opens = _CALL_OPENS.search(reply)
+    call = _trailing_call(reply[opens.start():], catalog)
+    assert call == {"tool": "use_skill", "args": {"name": "xlsx-openpyxl"}}      # the first of two; the model re-issues the second
+    # Prose AFTER the call means the model was quoting its protocol.
+    quoted = reply + "\n\nThat is the shape of a call I would make."
+    assert _trailing_call(quoted[opens.start():], catalog) is None
+    # The bare block (no <tool_call> wrapper) still opens a call, and a closed block is not truncated.
+    bare = "Running it now.\n<function=run_command>\n<parameter=command>\nls\n</parameter>\n</function>"
+    assert _CALL_OPENS.search(bare) and _trailing_call(bare[_CALL_OPENS.search(bare).start():], catalog)["tool"] == "run_command"
+    assert not _looks_truncated(bare) and _looks_truncated(bare[:-12])
+
+
+def test_the_watchdog_treats_reasoning_as_activity_and_heartbeats():
+    """A silent stream while reasoning_chars/last_activity advance is a
+    thinking model (heartbeats, no stall); a silent stream with no
+    activity past the gap is a stall."""
+    import time as _time
+    from seymour.engine.adapter import GenerationRequest
+    from seymour.run_executor import CHAT_POLICY, _StallError, _watched
+    from dataclasses import replace
+    policy = replace(CHAT_POLICY, first_token_gap_s=1.5, token_gap_s=1.5)
+
+    async def thinking_then_text(req):
+        yield "a"
+        for _ in range(6):                                  # 2.4 s of silence, reasoning flowing
+            await asyncio.sleep(0.4)
+            req.stats["reasoning_chars"] = req.stats.get("reasoning_chars", 0) + 50
+            req.stats["last_activity"] = _time.monotonic()
+        yield "b"
+
+    async def collect(stream, req):
+        return [t async for t in _watched(stream, policy, req)]
+
+    req = GenerationRequest(messages=[], max_tokens=5)
+    out = asyncio.run(collect(thinking_then_text(req), req))
+    assert out[0] == "a" and out[-1] == "b" and "" in out          # heartbeats in between, no stall
+
+    async def silent(req):
+        yield "a"
+        await asyncio.sleep(3.0)
+        yield "b"
+
+    req = GenerationRequest(messages=[], max_tokens=5)
+    with pytest.raises(_StallError):
+        asyncio.run(collect(silent(req), req))
+
+
+def test_a_hybrid_wrapper_around_a_valid_call_is_the_call_and_wreckage_gets_a_repair():
+    from seymour.run_executor import _CALL_OPENS, _call_at_end_unparsed, _trailing_call
+    catalog = {"list_files": object(), "read_file": object()}
+    # Measured 2026-09-16: XML opener, JSON object, alien closers — the object is the call.
+    hybrid = ('I\'ll start by looking at the dirty export.\n\n<tool_call>\n<function=tool>\n'
+              '{"tool": "list_files", "args": {"path": ""}}\n</parameter>\n</invoke>')
+    at = _CALL_OPENS.search(hybrid).start()
+    assert _trailing_call(hybrid[at:], catalog) == {"tool": "list_files", "args": {"path": ""}}
+    assert _call_at_end_unparsed(hybrid[at:], catalog) is None
+    # No object at all inside the wreckage: one repair round, with the reason.
+    wreck = "Let me look.\n<tool_call>\n<function=list_files>\n<parameter=path>\n.\n</invoke>"
+    at = _CALL_OPENS.search(wreck).start()
+    assert _trailing_call(wreck[at:], catalog) is None
+    assert _call_at_end_unparsed(wreck[at:], catalog) == "it could not be parsed"
+    # An unknown tool names itself in the reason; a quotation (prose after it) is left alone.
+    unknown = 'Here:\n{"tool": "fly", "args": {}}'
+    assert "fly" in _call_at_end_unparsed(unknown[_CALL_OPENS.search(unknown).start():], catalog)
+    quoted = 'The shape is {"tool": "read_file", "args": {"path": "x"}} — as you can see.'
+    assert _call_at_end_unparsed(quoted[_CALL_OPENS.search(quoted).start():], catalog) is None

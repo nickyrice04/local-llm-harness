@@ -18,6 +18,7 @@ malformed-call repair for a 35B that misspells tool names routinely.
 """
 
 import asyncio
+import contextlib
 import json
 import logging
 import re
@@ -247,24 +248,49 @@ class _StallError(Exception):
     """The watchdog fired: the model went silent past the policy's gap."""
 
 
-async def _watched(stream, policy: RunPolicy):
+async def _watched(stream, policy: RunPolicy, request=None):
     """Relay a token stream, raising _StallError on silence. The first
     gap is generous (queue wait + prefill are legitimate silence); after
-    tokens flow, a long gap means a stall (with thinking off, healthy
-    decode never pauses for minutes)."""
+    tokens flow, a long gap means a stall.
+
+    Silence is judged against the request's last ACTIVITY, not only
+    against yielded text: the engines relay reasoning deltas as
+    `stats["last_activity"]` (and count them in `stats["reasoning_chars"]`)
+    without yielding them, and a model thinking for two minutes is
+    working, not stalled. Measured 2026-09-16: the first thinking-on run
+    on Flash-Next was killed as "no tokens for 120s" while it reasoned
+    over a skill document. While reasoning flows, an empty string is
+    yielded about once a second as a heartbeat, so the loop can show the
+    person what the silence is."""
     iterator = stream.__aiter__()
     gap = policy.first_token_gap_s
-    while True:
-        try:
-            token = await asyncio.wait_for(iterator.__anext__(), timeout=gap)
-        except StopAsyncIteration:
-            return
-        except asyncio.TimeoutError:
-            raise _StallError(f"no tokens for {gap:.0f}s")
-        finally:
-            pass
-        gap = policy.token_gap_s
-        yield token
+    last = time.monotonic()
+    pending = asyncio.ensure_future(iterator.__anext__())
+    try:
+        while True:
+            done, _ = await asyncio.wait({pending}, timeout=1.0)
+            if done:
+                try:
+                    token = pending.result()
+                except StopAsyncIteration:
+                    return
+                last = time.monotonic()
+                gap = policy.token_gap_s
+                pending = asyncio.ensure_future(iterator.__anext__())
+                yield token
+                continue
+            activity = float(request.stats.get("last_activity") or 0.0) if request is not None else 0.0
+            if activity > last:
+                last = activity
+                yield ""                          # heartbeat: reasoning is flowing
+                continue
+            if time.monotonic() - last >= gap:
+                raise _StallError(f"no tokens for {gap:.0f}s")
+    finally:
+        if not pending.done():
+            pending.cancel()
+            with contextlib.suppress(BaseException):
+                await pending
 
 
 # A reply that ANNOUNCES work instead of doing it. Measured 2026-09-03
@@ -312,9 +338,11 @@ def _fence_only(text: str) -> str | None:
 
 
 def _looks_truncated(buffer: str) -> bool:
-    """A call the cap cut off never closed its object (or its fence)."""
+    """A call the cap cut off never closed its object (or its fence, or
+    its XML function block)."""
     tail = buffer.rstrip()
-    return not (tail.endswith("}") or tail.endswith("```") or tail.endswith("</tool_call>"))
+    return not (tail.endswith("}") or tail.endswith("```") or tail.endswith("</tool_call>")
+                or tail.endswith("</function>"))
 
 
 def _printed_code_not_written(reply: str, request: str) -> bool:
@@ -338,8 +366,59 @@ def _looks_like_tool_call(text: str) -> bool:
 
 
 # Where a call might START inside prose (the trailing-call detector below
-# looks from here): our object, the Hermes object, or Qwen's tag.
-_CALL_OPENS = re.compile(r'<tool_call>|\{\s*"(?:tool|name)"')
+# looks from here): our object, the Hermes object, Qwen's tag, or the
+# bare XML function block (Qwen3.8 wraps it in the tag, but a model
+# that drops the wrapper still means a call).
+_CALL_OPENS = re.compile(r'<tool_call>|<function=|\{\s*"(?:tool|name)"')
+
+# The XML function block, whole, for the residue check below.
+_XML_BLOCK = re.compile(r"<function=[^>]*>.*?</function>", re.DOTALL)
+
+
+def _trailing_call(tail: str, catalog: dict) -> dict | None:
+    """The call a prose reply ENDS with, or None. `tail` starts where
+    _CALL_OPENS matched. Only a call with nothing but the call itself
+    after that point counts: prose after it means the model was QUOTING
+    its protocol, not calling. Both dialects are stripped before the
+    residue is judged — the JSON object (a fenced file body after it is
+    part of the call) and Qwen3.8's XML <function=…>…</function> blocks.
+    Measured 2026-09-16 on Flash-Next: every "I'll start by …" reply put
+    an XML call after the sentence, and a JSON-only residue check saw
+    the XML as prose — two of the four eval tasks ended after ONE round
+    with no tool run, twice each."""
+    candidate = tools.parse_call(tail) or {}
+    if str(candidate.get("tool", "")) not in catalog:
+        return None
+    bare = tail
+    if tools.fenced_body(tail) is not None:
+        bare = tail[:tail.rfind("```", 0, tail.rfind("```"))]
+    residue = _XML_BLOCK.sub("", bare)
+    residue = re.sub(r"\{.*\}", "", residue, flags=re.DOTALL)
+    residue = re.sub(r"```(?:json)?|</?tool_call>", "", residue)
+    # Tag-like leftovers are wrapper debris, not prose: a sampled model
+    # hybridises the dialects (measured 2026-09-16 on Flash-Next:
+    # `<function=tool>` + a correct JSON object + `</parameter></invoke>`)
+    # and the object inside is the call.
+    residue = re.sub(r"</?[A-Za-z_][^<>]*>", "", residue).strip()
+    return candidate if not residue else None
+
+
+def _call_at_end_unparsed(tail: str, catalog: dict) -> str | None:
+    """A reply that ENDS with something shaped like a call that did not
+    become one: the reason, or None when it is not that case. `tail`
+    starts where _CALL_OPENS matched. Prose after the fragment means a
+    quotation (left alone); a closing tag, brace or fence at the very end
+    means an attempt — and an attempt deserves one repair round, not a
+    finished reply with the wreckage in it."""
+    if not re.search(r"(?:>|\}|```)\s*$", tail):
+        return None
+    candidate = tools.parse_call(tail) or {}
+    name = str(candidate.get("tool", ""))
+    if name and name not in catalog:
+        return f"it named a tool that does not exist here ({name})"
+    if not name:
+        return "it could not be parsed"
+    return None if _trailing_call(tail, catalog) else "it could not be parsed"
 
 
 async def stream_chat_run(
@@ -518,14 +597,26 @@ async def stream_chat_run(
             round_t0 = loop.time()
             round_first_token: float | None = None    # this round's TTFT (the stats panel)
             progress_at = 0.0          # last tool_progress frame (throttle)
+            thinking_at = 0.0          # last thinking frame (throttle)
             progress_sent = ""         # decoded content already streamed to the card
             try:
                 async for fragment in _watched(
                     runtime.scheduler.stream(
                         Tier.LIVE_CHAT, request,
                         label=f"chat:{session_id[:8]}"),
-                    policy,
+                    policy, request,
                 ):
+                    if fragment == "":
+                        # _watched's heartbeat: the model is THINKING
+                        # (reasoning deltas the engine counts but does
+                        # not relay as text). Not a first token; the
+                        # person sees the count instead of a bare "…".
+                        now = loop.time()
+                        if now - thinking_at >= 1.0:
+                            thinking_at = now
+                            yield {"thinking": {"chars": int(request.stats.get("reasoning_chars", 0) or 0),
+                                                "seconds": round(now - round_t0, 1)}}
+                        continue
                     if first_token_at is None:
                         first_token_at = loop.time()
                     if round_first_token is None:
@@ -585,6 +676,8 @@ async def stream_chat_run(
                       # time to first token, and the prompt's estimated size.
                       ttft_s=round(round_first_token - round_t0, 2) if round_first_token else None,
                       messages_tokens_est=estimate_tokens(convo),
+                      # How much of the round was hidden reasoning (chars).
+                      reasoning_chars=int(request.stats.get("reasoning_chars", 0) or 0),
                       stats=dict(request.stats) if request.stats else {})
             log.last_raw = buffer if tool_round or sniffing else visible[round_start:]
             # An EMPTY round that spent the whole cap: the budget went into
@@ -633,18 +726,9 @@ async def stream_chat_run(
                 opens = _CALL_OPENS.search(visible[round_start:])
                 if opens and tool_calls < policy.max_tool_calls:
                     tail_at = round_start + opens.start()
-                    tail = visible[tail_at:]
-                    candidate = tools.parse_call(tail) or {}
-                    if str(candidate.get("tool", "")) in catalog:
-                        # A fenced file body after the object is PART of
-                        # the call (tools.fenced_body), not prose after it.
-                        bare = tail
-                        if tools.fenced_body(tail) is not None:
-                            bare = tail[:tail.rfind("```", 0, tail.rfind("```"))]
-                        residue = re.sub(r"\{.*\}", "", bare, flags=re.DOTALL)
-                        residue = re.sub(r"```(?:json)?|</?tool_call>", "", residue).strip()
-                        if not residue:
-                            tail_call = candidate
+                    # Either dialect, judged by _trailing_call: the call
+                    # counts only when nothing but the call follows.
+                    tail_call = _trailing_call(visible[tail_at:], catalog)
                 if tail_call is None:
                     round_text = visible[round_start:]
                     body = _fence_only(round_text)
@@ -672,6 +756,27 @@ async def stream_chat_run(
                         convo = convo + economy.pair(
                             round_text, name, args, _result_content(name, result, log),
                             ok=not tools.is_error(name, result), spill=log.last_spill)
+                        continue
+                    broken = (_call_at_end_unparsed(round_text[opens.start():], catalog)
+                              if opens and not repaired and tool_calls < policy.max_tool_calls else None)
+                    if broken:
+                        # The reply ends with a call-shaped fragment that
+                        # is not a call (a hybrid of the two dialects, a
+                        # missing tag, an unknown tool). One repair round
+                        # with the documented shape — the same one-shot
+                        # `repaired` the whole-reply path uses.
+                        repaired = True
+                        fragment = round_text[opens.start():]
+                        log.event("repair", got=fragment[:120], failed_call=fragment[:8000],
+                                  available=list(catalog), truncated=False, where="end of a prose reply", why=broken)
+                        convo = convo + [
+                            {"role": "assistant", "content": round_text},
+                            {"role": "user", "content":
+                                f"Your reply ended with a tool call, but {broken}. Reply with ONLY "
+                                "the call, in exactly this shape and nothing else:\n"
+                                '{"tool": "<tool name>", "args": {<its arguments>}}\n'
+                                f"Tools available: {', '.join(catalog)}."},
+                        ]
                         continue
                     failing = _failing_pages(pages)
                     if failing and repair_rounds < MAX_REPAIR_ROUNDS and tool_calls < policy.max_tool_calls:

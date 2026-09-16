@@ -209,6 +209,11 @@ input:focus, textarea:focus { outline: none; border-color: var(--accent); }
 /* The hidden attribute must win over the flex display above (main.ts
  * hides the sessions rail on every view except Chat). */
 #sessions[hidden] { display: none; }
+/* The `hidden` attribute must win over any display rule: chat.ts hides
+ * the Send button while a run streams (and shows Stop), and a class
+ * with `display: inline-flex` was overriding the UA's [hidden] rule, so
+ * both buttons showed at once (the 2026-09-16 UI review's first finding). */
+[hidden] { display: none !important; }
 .new-chat {
   display: flex; align-items: center; gap: 8px;
   margin-bottom: 6px;
@@ -1085,8 +1090,10 @@ body.reduced-motion * { transition: none !important; }
     border-bottom: 2px solid var(--line);
     padding: 8px 12px;
   }
-  #nav { flex-direction: row; flex-wrap: wrap; }
-  .nav-btn { padding: 6px 8px; }
+  /* One scrollable row of nav buttons, not a 270px-tall wrapped block
+   * that eats a third of a phone's screen (UI review, 2026-09-16). */
+  #nav { flex-direction: row; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; min-width: 0; }
+  .nav-btn { padding: 6px 8px; white-space: nowrap; }
   #sessions { display: none; }
 }
 
@@ -1394,7 +1401,9 @@ body.companion-collapsed #companion { display: none; }
 @media (max-width: 900px) {
   /* A genuinely small window (a phone, a half-screen): stack instead. */
   #main.with-code { flex-direction: column; }
-  #main.with-code > #view { flex: 0 0 40%; min-width: 0; border-right: none; border-bottom: 2px solid var(--line); }
+  /* The chat keeps the larger share when stacked: a 40% strip left the
+   * composer 63px tall on a phone (UI review, 2026-09-16). */
+  #main.with-code > #view { flex: 0 0 58%; min-width: 0; border-right: none; border-bottom: 2px solid var(--line); }
   .code-tree, .code-resize { display: none; }
   .code-main { min-width: 0; }
   .code-side { width: 100%; flex: 0 0 45%; min-width: 0; border-left: none; border-top: 2px solid var(--line); }
@@ -1487,20 +1496,23 @@ body.companion-collapsed #companion { display: none; }
 .picker .caret { color: var(--muted); }
 .picker .picon { width: 13px; height: 13px; }
 .picker-note { font-size: 11px; }
-.model-effort .model-name { font-weight: 600; }
+.model-effort .model-name { font-weight: 600; max-width: 160px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: inline-block; vertical-align: bottom; }
+/* Pickers and the composer's bottom row wrap instead of overflowing when
+ * the column is narrow (the Files pane open at 1024px, a phone). */
+.sess-pickers { flex-wrap: wrap; }
 
 .composer-wrap { position: relative; }
 .composer-card { border: 2px solid var(--line); border-radius: 14px; background: var(--card); padding: 10px 12px 8px; display: flex; flex-direction: column; gap: 6px; }
 .composer-card textarea.chat-input { border: none; background: transparent; padding: 4px 2px; width: 100%; resize: none; font: inherit; color: var(--ink); }
 .composer-card textarea.chat-input:focus { outline: none; }
 .composer-card textarea.chat-input:disabled { opacity: 0.5; }
-.composer-bottom { display: flex; align-items: center; gap: 8px; }
+.composer-bottom { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .composer-reason { font-size: 11px; margin: 0 0 6px 4px; }
 .send-btn { width: 34px; height: 34px; border-radius: 50%; background: var(--accent); color: var(--bg); border: none; font-size: 16px; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }
 .send-btn:disabled { opacity: 0.4; cursor: not-allowed; }
 .send-btn.stop { background: var(--danger); color: #fff; }
 
-.status-strip { position: relative; display: flex; justify-content: center; align-items: center; gap: 10px; margin-top: 6px; font-size: 11px; color: var(--muted); min-height: 16px; }
+.status-strip { position: relative; display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 10px; margin-top: 6px; font-size: 11px; color: var(--muted); min-height: 16px; }
 .strip-part { background: none; border: none; color: var(--muted); font-size: 11px; cursor: pointer; padding: 2px 4px; display: inline-flex; align-items: center; gap: 4px; text-transform: none; }
 .strip-part:hover { color: var(--ink); }
 .strip-part .picon { width: 11px; height: 11px; }

@@ -152,11 +152,17 @@ async def remeasure():
     caps = await run_handshake(runtime.engine)
     runtime.caps = caps
     runtime.scheduler = Scheduler(runtime.engine, caps)
+    # The MODEL profile too, fresh (reuse=False): the thinking channel
+    # and the template's tool support are as much "measured once, then
+    # stuck" as the slot count — a re-measure is the correction for both.
+    from seymour.app import _measure_profile
+    runtime.profile = await _measure_profile(runtime.engine, caps, reuse=False)
     return {"mode": runtime.scheduler.policy.mode,
             "slots": runtime.scheduler.policy.total_slots,
             "measured_speedup": caps.measured_speedup,
             "mtp_enabled": caps.mtp_enabled,
-            "mtp_acceptance": caps.mtp_acceptance}
+            "mtp_acceptance": caps.mtp_acceptance,
+            "profile": runtime.profile.summary()}
 
 
 @router.get("/search")

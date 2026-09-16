@@ -183,7 +183,11 @@ function followRoot(): void {
   shownRoot = root;
   files = []; open.splice(0); active = null; previewPath = null; diffs.splice(0); live = null;
   if (!session.hasWorkspace()) { if (visible) show(false); renderTree(); renderTabs(); renderEditor(); renderSide(); return; }
-  if (visible) { void loadTree(); renderTabs(); renderEditor(); renderSide(); }
+  // The tab label names the CURRENT session's folder even while the pane
+  // is closed (it read the previous session's name on first open — UI
+  // review, 2026-09-16); the tree itself loads when the pane shows.
+  renderTabs();
+  if (visible) { void loadTree(); renderEditor(); renderSide(); }
 }
 
 async function loadTree(): Promise<void> {
@@ -471,6 +475,10 @@ export function show(on_: boolean): void {
   if (visible && !session.hasWorkspace()) { visible = false; root.hidden = true; document.getElementById("main")?.classList.remove("with-code"); }
   if (visible && !files.length) void loadTree();
   if (visible) renderEditor();
+  // Nothing open yet: a narrow pane hides the tree by default, which
+  // left a placeholder where the person expected the folder. Show the
+  // tree until a file is opened.
+  if (visible && !open.length) { root.querySelector(".code-root")?.classList.add("force-tree"); renderTabs(); }
   applyLayout();
   fitCompanion();
 }

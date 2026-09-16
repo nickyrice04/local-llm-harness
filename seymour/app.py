@@ -56,16 +56,17 @@ logging.basicConfig(
 logger = logging.getLogger("seymour")
 
 
-async def _measure_profile(engine, caps):
+async def _measure_profile(engine, caps, reuse: bool = True):
     """engine/profile.measure with the chat system prompt as the text to
-    cost; never lets a probe failure block boot."""
+    cost; never lets a probe failure block boot. `reuse=False` re-probes
+    a model whose profile is stored (the remeasure endpoint)."""
     from seymour.engine import profile
     from seymour.persona.soul import get_soul
     from seymour.prompts import load as load_prompt
     from seymour.run_executor import CHAT_POLICY, render_catalog_for
     try:
         system = load_prompt("chat_system", soul=get_soul(), tools=render_catalog_for(CHAT_POLICY))
-        return await profile.measure(engine, caps, system)
+        return await profile.measure(engine, caps, system, reuse=reuse)
     except Exception:
         logger.exception("model profile could not be measured — running on the assumed profile")
         return profile.assumed(caps, "")

@@ -1,0 +1,137 @@
+{
+ "label": "parity-flash",
+ "model": "Qwen3.8-Flash-Next-4bit",
+ "records": [
+  {
+   "harness": "seymour",
+   "task": "code-make-it-fast",
+   "category": "code",
+   "status": "done",
+   "seconds": 90.0,
+   "score": 1.0,
+   "tool_calls": 8,
+   "checks": [
+    {
+     "name": "bench.py untouched",
+     "ok": true,
+     "detail": "sha256 compared"
+    },
+    {
+     "name": "results identical (checksum unchanged)",
+     "ok": true,
+     "detail": "checksum 0ad4d523ce4bcdf9 vs original 0ad4d523ce4bcdf9"
+    },
+    {
+     "name": "at least 5\u00d7 faster than the original",
+     "ok": true,
+     "detail": "2252 ms \u2192 9 ms (247.4\u00d7)"
+    },
+    {
+     "name": "at least 20\u00d7 faster than the original",
+     "ok": true,
+     "detail": "2252 ms \u2192 9 ms (250.2\u00d7)"
+    }
+   ],
+   "artifacts": [
+    "compare-parity-flash/seymour/code-make-it-fast/textstats.py"
+   ],
+   "runtime": "",
+   "final": "Done \u2014 ~260\u00d7 faster, identical checksum.\n\n**Before:** `ms=2366.0` (repeat runs: 2335.6, 2259.1)\n**After:** `ms=10.7` (repeat runs: 9.1, 8.9)\n**Checksum (unchanged):** `0ad4d523ce4bcdf9`\n\nWhat I changed in `textstats.py` (bench.py untouched):\n\n- **`top_words`** \u2014 the old code did `ws.count(w)` for every unique word, and an `in`-check against a growing list: O(n\u00b7u) with list scans. Now it's a single",
+   "run_id": "23a62d37-e13f-4103-80dc-a978c06743b3",
+   "session_id": "01b19b1b-8d1b-4709-a7a3-b6229e875ff8",
+   "peak_prompt_tokens": 7440,
+   "compactions": 0,
+   "spills": 0,
+   "prunes": 0,
+   "render": {},
+   "ttft_s": 4.43,
+   "tokens_prompt": 61827,
+   "tokens_cached": 0,
+   "tokens_generated": 798,
+   "cache_hit_mean": null,
+   "backend": {
+    "url": "http://127.0.0.1:8082",
+    "name": "mlx-vlm 0.7.1 \u00b7 n-gram table on SSD",
+    "model_id": "Qwen3.8-Flash-Next-4bit",
+    "ple_offload": true,
+    "model_for_dsh": "/Users/nickyrice/Documents/seymour-guide/seymour/Models/Qwen3.8-Flash-Next-4bit",
+    "sampling": {
+     "temperature": 0.7,
+     "top_p": 0.8,
+     "top_k": 20,
+     "min_p": 0.0,
+     "repeat_penalty": 1.0,
+     "presence_penalty": 0.0,
+     "effort": "medium",
+     "reasoning_budget": -1,
+     "max_tokens": 8192,
+     "history_tokens": 24000
+    },
+    "base_url": "http://127.0.0.1:8082",
+    "effort": "medium",
+    "parity": true,
+    "usable": true
+   }
+  },
+  {
+   "harness": "dsh",
+   "task": "code-make-it-fast",
+   "category": "code",
+   "status": "done",
+   "seconds": 16.2,
+   "score": 0.25,
+   "tool_calls": 0,
+   "checks": [
+    {
+     "name": "bench.py untouched",
+     "ok": true,
+     "detail": "sha256 compared"
+    },
+    {
+     "name": "results identical (checksum unchanged)",
+     "ok": false,
+     "detail": "textstats.py was not changed"
+    },
+    {
+     "name": "at least 5\u00d7 faster than the original",
+     "ok": false,
+     "detail": "2252 ms \u2192 2079 ms (1.1\u00d7)"
+    },
+    {
+     "name": "at least 20\u00d7 faster than the original",
+     "ok": false,
+     "detail": "2252 ms \u2192 2094 ms (1.1\u00d7)"
+    }
+   ],
+   "artifacts": [
+    "compare-parity-flash/dsh/code-make-it-fast/textstats.py"
+   ],
+   "runtime": "",
+   "final": "",
+   "render": {},
+   "backend": {
+    "url": "http://127.0.0.1:8082",
+    "name": "mlx-vlm 0.7.1 \u00b7 n-gram table on SSD",
+    "model_id": "Qwen3.8-Flash-Next-4bit",
+    "ple_offload": true,
+    "model_for_dsh": "/Users/nickyrice/Documents/seymour-guide/seymour/Models/Qwen3.8-Flash-Next-4bit",
+    "sampling": {
+     "temperature": 0.7,
+     "top_p": 0.8,
+     "top_k": 20,
+     "min_p": 0.0,
+     "repeat_penalty": 1.0,
+     "presence_penalty": 0.0,
+     "effort": "medium",
+     "reasoning_budget": -1,
+     "max_tokens": 8192,
+     "history_tokens": 24000
+    },
+    "base_url": "http://127.0.0.1:8082/v1",
+    "effort": "medium",
+    "parity": true,
+    "usable": true
+   }
+  }
+ ]
+}

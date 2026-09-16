@@ -37,6 +37,12 @@ export function el<K extends keyof HTMLElementTagNameMap>(
   // everything else assigns directly (onclick, value, placeholder, …).
   const { style, ...rest } = props as Record<string, unknown>;
   if (typeof style === "string") node.setAttribute("style", style);
+  // Dashed names (aria-label, aria-selected, data-*) are attributes, not
+  // properties: assigning them as properties does nothing, which is how
+  // the first ARIA pass (2026-09-16) set nothing at all.
+  for (const [key, value] of Object.entries(rest)) {
+    if (key.includes("-")) { if (value != null) node.setAttribute(key, String(value)); delete rest[key]; }
+  }
   Object.assign(node, rest);
   // Append children; bare strings become TEXT nodes — never markup.
   for (const child of children) {

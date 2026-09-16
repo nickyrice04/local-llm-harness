@@ -181,6 +181,12 @@ def snapshot(reason: str = "") -> dict:
             except (OSError, UnicodeDecodeError):
                 continue
     snap_id = time.strftime("%Y%m%d-%H%M%S") + f"-{int(time.time() * 1000) % 1000:03d}"
+    # Two snapshots inside one millisecond (a revert takes its undo
+    # snapshot right after the one it restores — measured 2026-09-16 in
+    # the test suite) must not share a file: the later one would
+    # overwrite the earlier, and the revert would "restore" the present.
+    while (snapshots_dir() / f"{snap_id}.json").exists():
+        snap_id += "x"
     record = {"id": snap_id, "taken_at": time.time(), "reason": reason,
               "files": files, "state": _state_capture()}
     target = snapshots_dir() / f"{snap_id}.json"

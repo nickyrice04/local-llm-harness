@@ -232,3 +232,12 @@ What remains, ranked by how much it moves the machine:
    the headroom term that fails (instrument `_make_room` in the child
    through `mlx_vlm_server.py`) or report upstream with the numbers.
    Worth ~2 s per round on every tool loop. ~half a day.
+10. **Effort levels on mlx-vlm.** The server passes only `enable_thinking`
+    to the template; `reasoning_effort` (low / medium / xhigh, which the
+    Qwen3.8 template honours on mlx-lm and llama-server) is dropped, so
+    the composer's three "on" levels are one level there (NOTES.md
+    2026-09-16, measured). Either an upstream change (forward
+    `chat_template_kwargs` in mlx-vlm's OpenAI route — a small PR) or
+    Seymour renders the template itself and sends a raw prompt. Until
+    then the effort picker should say so on this server. ~2 hours for
+    the note, ~half a day for the PR.

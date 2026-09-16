@@ -1,0 +1,1 @@
+Using quarterly.csv and brief.txt in this workspace, make a 6-slide deck board_update.pptx: include a chart built from the numbers in the CSV, speaker notes on every slide, consistent styling, and no text overflowing its placeholder. Check the deck before you hand it over.

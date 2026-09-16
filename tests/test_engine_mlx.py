@@ -198,3 +198,22 @@ def test_in_band_error_chunk_and_closed_connection_are_named():
     engine = _engine_with(closes)
     with pytest.raises(RuntimeError, match="without a reply"):
         asyncio.run(_run_stream(engine, req))
+
+
+def test_stream_records_the_reasoning_channels_field_name():
+    """mlx-vlm streams reasoning_content deltas before the content: the
+    profile learns the field's NAME from the stats (never assumed)."""
+    def handler(request: httpx.Request) -> httpx.Response:
+        chunks = [
+            {"choices": [{"delta": {"role": "assistant", "reasoning_content": "We need", "reasoning": "We need"}}]},
+            {"choices": [{"delta": {"reasoning_content": " 145.", "reasoning": " 145."}}]},
+            {"choices": [{"delta": {"content": "145"}}]},
+            {"choices": [], "usage": {"prompt_tokens": 30, "completion_tokens": 9}},
+        ]
+        return httpx.Response(200, content=_sse(chunks), headers={"content-type": "text/event-stream"})
+
+    engine = _engine_with(handler)
+    req = GenerationRequest(messages=[{"role": "user", "content": "hi"}], max_tokens=50)
+    assert asyncio.run(_run_stream(engine, req)) == "145"          # reasoning is not yielded as text
+    assert req.stats["thinking_field"] == "reasoning_content"
+    assert req.stats["reasoning_chars"] == len("We need 145.") and req.stats["last_activity"] > 0

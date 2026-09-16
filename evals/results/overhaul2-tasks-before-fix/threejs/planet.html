@@ -1,0 +1,544 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Planet — self-contained WebGL</title>
+<!--
+  planet.html — self-contained rotating planet. No CDN, no network.
+  Features: raw WebGL sphere, procedural day/night textures, orbit controls
+  (drag=rotate, wheel=zoom, right-drag=pan), Day/Night toggle (button + N key),
+  auto-rotate toggle, FPS + camera readout.
+  ids: gl, btnDay, btnAuto, btnReset, btnHelp, help, hud, hint
+-->
+<style>
+  :root { --panel: rgba(12,16,26,.78); --edge: rgba(255,255,255,.14); --text:#e8ecf4; --dim:#8b93a7; --accent:#5fb2ff; }
+  * { margin:0; padding:0; box-sizing:border-box; }
+  html, body { height:100%; }
+  body { background:#04060c; color:var(--text); font:14px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; overflow:hidden; }
+  #gl { position:fixed; inset:0; width:100%; height:100%; display:block; touch-action:none; cursor:grab; }
+  #gl.grabbing { cursor:grabbing; }
+  #hud { position:fixed; top:14px; left:14px; padding:12px 14px; background:var(--panel); border:1px solid var(--edge); border-radius:12px; backdrop-filter:blur(8px); -webkit-backdrop-filter:blur(8px); }
+  #hud h1 { font-size:13px; font-weight:600; letter-spacing:.04em; text-transform:uppercase; color:var(--dim); margin-bottom:4px; }
+  #hud .row { display:flex; gap:14px; font-variant-numeric:tabular-nums; }
+  #hud .row span b { color:var(--accent); font-weight:600; }
+  #hint { position:fixed; left:50%; bottom:16px; transform:translateX(-50%); padding:8px 14px; background:var(--panel); border:1px solid var(--edge); border-radius:999px; color:var(--dim); font-size:12.5px; white-space:nowrap; }
+  #hint kbd { font:11px ui-monospace, SFMono-Regular, Menlo, monospace; color:var(--text); background:rgba(255,255,255,.08); border:1px solid var(--edge); border-radius:4px; padding:1px 5px; }
+  #help { position:fixed; top:14px; right:14px; width:270px; padding:14px 16px; background:var(--panel); border:1px solid var(--edge); border-radius:12px; backdrop-filter:blur(8px); -webkit-backdrop-filter:blur(8px); }
+  #help[hidden] { display:none; }
+  #help h2 { font-size:12px; text-transform:uppercase; letter-spacing:.04em; color:var(--dim); margin-bottom:8px; }
+  #help ul { list-style:none; }
+  #help li { display:flex; justify-content:space-between; gap:12px; padding:3px 0; font-size:12.5px; }
+  #help li b { color:var(--accent); font-weight:600; }
+  #bar { position:fixed; top:14px; left:50%; transform:translateX(-50%); display:flex; gap:8px; padding:8px; background:var(--panel); border:1px solid var(--edge); border-radius:12px; backdrop-filter:blur(8px); -webkit-backdrop-filter:blur(8px); }
+  button { font:inherit; font-size:13px; color:var(--text); background:rgba(255,255,255,.06); border:1px solid var(--edge); border-radius:8px; padding:7px 12px; cursor:pointer; }
+  button:hover { background:rgba(255,255,255,.12); }
+  button[aria-pressed="true"] { background:rgba(95,178,255,.25); border-color:rgba(95,178,255,.55); }
+  button:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+  @media (max-width:640px){ #help{display:none;} #hint{white-space:normal; text-align:center;} }
+</style>
+</head>
+<body>
+<canvas id="gl" aria-label="3D planet scene: drag to orbit, scroll to zoom"></canvas>
+<div id="hud">
+  <h1>Planet · WebGL</h1>
+  <div class="row">
+    <span>fps <b id="fps">--</b></span>
+    <span>az <b id="az">--</b></span>
+    <span>el <b id="el">--</b></span>
+    <span>dist <b id="dist">--</b></span>
+  </div>
+</div>
+<div id="bar">
+  <button id="btnDay" type="button" aria-pressed="false" title="Toggle between the lit (day) and unlit (night) hemisphere">☀ Day</button>
+  <button id="btnAuto" type="button" aria-pressed="true" title="Toggle auto-rotation of the camera">↻ Auto-rotate</button>
+  <button id="btnReset" type="button" title="Reset the camera">⌂ Reset</button>
+  <button id="btnHelp" type="button" aria-pressed="true" title="Toggle the help panel">? Help</button>
+</div>
+<div id="help" hidden>
+  <h2>Controls</h2>
+  <ul>
+    <li><span>Orbit</span><b>drag</b></li>
+    <li><span>Pan</span><b>right-drag</b></li>
+    <li><span>Zoom</span><b>wheel</b></li>
+    <li><span>Day / Night</span><b>N</b></li>
+    <li><span>Auto-rotate</span><b>A</b></li>
+    <li><span>Reset camera</span><b>R</b></li>
+  </ul>
+</div>
+<div id="hint"><kbd>drag</kbd> orbit · <kbd>scroll</kbd> zoom · <kbd>right-drag</kbd> pan · <kbd>N</kbd> day/night · <kbd>A</kbd> auto-rotate · <kbd>R</kbd> reset</div>
+<script>
+(function () {
+  "use strict";
+  var canvas = document.getElementById("gl");
+  var gl = canvas.getContext("webgl", { antialias: true, alpha: false });
+  if (!gl) { gl = canvas.getContext("experimental-webgl", { antialias: true, alpha: false }); }
+  if (!gl) {
+    var h = document.getElementById("hud");
+    if (h) { h.innerHTML = "<h1>WebGL unavailable</h1><div class='row'><span>This browser could not create a WebGL context.</span></div>"; }
+    return;
+  }
+
+  var clamp = function (v, a, b) { return v < a ? a : (v > b ? b : v); };
+  var TAU = Math.PI * 2, D2R = Math.PI / 180, R2D = 180 / Math.PI;
+
+  // ---------- math helpers ----------
+  function m4mul(a, b, o) {
+    for (var r = 0; r < 4; r++) for (var c = 0; c < 4; c++) {
+      o[c * 4 + r] = a[r] * b[c] + a[4 + r] * b[c + 4] + a[8 + r] * b[c + 8] + a[12 + r] * b[c + 12];
+    }
+    return o;
+  }
+  function m4rotY(a, o) {
+    o[0] = Math.cos(a); o[1] = 0; o[2] = -Math.sin(a); o[3] = 0;
+    o[4] = 0; o[5] = 1; o[6] = 0; o[7] = 0;
+    o[8] = Math.sin(a); o[9] = 0; o[10] = Math.cos(a); o[11] = 0;
+    o[12] = 0; o[13] = 0; o[14] = 0; o[15] = 1;
+    return o;
+  }
+  function m4persp(fovy, aspect, near, far, o) {
+    var f = 1 / Math.tan(fovy / 2);
+    o[0] = f / aspect; o[1] = 0; o[2] = 0; o[3] = 0;
+    o[4] = 0; o[5] = f; o[6] = 0; o[7] = 0;
+    o[8] = 0; o[9] = 0; o[10] = (far + near) / (near - far); o[11] = -1;
+    o[12] = 0; o[13] = 0; o[14] = (2 * far * near) / (near - far); o[15] = 0;
+    return o;
+  }
+
+  // ---------- procedural textures ----------
+  function mulberry32(a) {
+    return function () {
+      a |= 0; a = a + 0x6D2B79F5 | 0;
+      var t = Math.imul(a ^ a >>> 15, 1 | a);
+      t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+      return ((t ^ t >>> 14) >>> 0) / 4294967296;
+    };
+  }
+  function makeTextures() {
+    var W = 512, H = 256, rnd = mulberry32(20260915);
+    var land = new Uint8Array(W * H * 3), city = new Uint8Array(W * H * 3), cloud = new Uint8Array(W * H * 3);
+    var i, x, y, u, v, lat, i3;
+    var cont = new Float32Array(W * H);
+    for (i = 0; i < W * H; i++) cont[i] = rnd() * 2 - 1;
+    function sample(arr, u2, v2) {
+      var fx = u2 * W, fy = v2 * H;
+      var x0 = Math.floor(fx), y0 = Math.floor(fy);
+      var tx = fx - x0, ty = fy - y0;
+      var x1 = (x0 + 1) % W, y1 = (y0 + 1) % H, y0m = (y0 + H - 1) % H;
+      x0 = (x0 + W) % W;
+      var a = arr[y0 * W + x0], b = arr[y0 * W + x1], c = arr[y1 * W + x0], d = arr[y1 * W + x1];
+      var e = arr[y0m * W + x0], f2 = arr[y0m * W + x1];
+      var top = a + (b - a) * tx, bot = c + (d - c) * tx, north = e + (f2 - e) * tx;
+      return top + (bot - top) * ty + (north - top) * 0.35;
+    }
+    var octs = [[6, 3, 1], [12, 6, .5], [24, 12, .25], [48, 24, .125]];
+    var field = new Float32Array(W * H);
+    for (y = 0; y < H; y++) for (x = 0; x < W; x++) {
+      u = x / W; v = y / H;
+      var amp = 1, sum = 0;
+      for (i = 0; i < octs.length; i++) {
+        var gw = octs[i][0], gh = octs[i][1];
+        var gx = Math.floor(u * gw), gy = Math.floor(v * gh);
+        var du = u * gw - gx, dv = v * gh - gy;
+        gx = (gx + gw) % gw; gy = (gy + 1) % gh; gy = gy < 0 ? gy + gh : gy;
+        var n00 = cont[gy * W + gx], n10 = cont[gy * W + (gx + 1) % W];
+        var n01 = cont[((gy + 1) % gh) * W + gx], n11 = cont[((gy + 1) % gh) * W + (gx + 1) % W];
+        var sx = du * du * (3 - 2 * du), sy = dv * dv * (3 - 2 * dv);
+        sum += (n00 + (n10 - n00) * sx + ((n01 + (n11 - n01) * sx) - (n00 + (n10 - n00) * sx)) * sy) * amp;
+        amp *= octs[i][2];
+      }
+      field[y * W + x] = sum / 1.875;
+    }
+    var elev = new Float32Array(W * H);
+    for (y = 0; y < H; y++) for (x = 0; x < W; x++) elev[y * W + x] = sample(field, x / W, y / H);
+
+    for (y = 0; y < H; y++) {
+      v = y / H; lat = Math.abs(v - .5) * 2;
+      for (x = 0; x < W; x++) {
+        u = x / W; i3 = (y * W + x) * 3;
+        var e = sample(field, u, v) + .22 * sample(field, u + .37, v + .11) - .12 * lat;
+        var r, g, b;
+        if (e > .04) {
+          var dry = clamp((e - .04) * 1.6, 0, 1);
+          r = 46 + 74 * dry; g = 96 - 26 * dry; b = 48 + 8 * dry;
+          if (e > .38) { r = 152; g = 148; b = 138; }
+          if (lat > .82) { r = 232; g = 238; b = 246; }
+          city[i3] = 255; city[i3 + 1] = 205; city[i3 + 2] = 120;
+          cloud[i3] = cloud[i3 + 1] = cloud[i3 + 2] = rnd() < .012 ? 255 : 0;
+        } else {
+          var depth = clamp((.04 - e) * 2.2, 0, 1);
+          r = 12 + 10 * (1 - depth); g = 46 + 34 * (1 - depth); b = 92 + 44 * (1 - depth);
+          if (lat > .93) { r = 226; g = 234; b = 244; }
+          city[i3] = city[i3 + 1] = city[i3 + 2] = 0;
+          cloud[i3] = cloud[i3 + 1] = cloud[i3 + 2] = rnd() < .07 ? 255 : 0;
+        }
+        land[i3] = r; land[i3 + 1] = g; land[i3 + 2] = b;
+      }
+    }
+    function blur(src, passes) {
+      var out = new Uint8Array(src.length);
+      for (var p = 0; p < passes; p++) {
+        for (var yy = 0; yy < H; yy++) for (var xx = 0; xx < W; xx++) {
+          var acc = [0, 0, 0];
+          for (var dy = -1; dy <= 1; dy++) for (var dx = -1; dx <= 1; dx++) {
+            var sx2 = (xx + dx + W) % W, sy2 = clamp(yy + dy, 0, H - 1);
+            var s = (sy2 * W + sx2) * 3, o = (yy * W + xx) * 3;
+            acc[0] += src[s]; acc[1] += src[s + 1]; acc[2] += src[s + 2];
+          }
+          out[o] = acc[0] / 9; out[o + 1] = acc[1] / 9; out[o + 2] = acc[2] / 9;
+        }
+        src = out; out = new Uint8Array(src.length);
+      }
+      return src;
+    }
+    var cityB = blur(city, 1), cloudB = blur(cloud, 2);
+    function texFrom(data, w, h, alpha) {
+      var tex = gl.createTexture();
+      gl.bindTexture(gl.TEXTURE_2D, tex);
+      gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
+      var src = new Uint8Array(w * h * 4);
+      for (var p = 0; p < w * h; p++) {
+        src[p * 4] = data[p * 3]; src[p * 4 + 1] = data[p * 3 + 1];
+        src[p * 4 + 2] = data[p * 3 + 2]; src[p * 4 + 3] = alpha ? (data[p * 3] > 127 ? 255 : 0) : 255;
+      }
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, src);
+      gl.generateMipmap(gl.TEXTURE_2D);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      return tex;
+    }
+    return { land: texFrom(land, W, H, false), city: texFrom(cityB, W, H, false), cloud: texFrom(cloudB, W, H, true) };
+  }
+
+  // ---------- geometry ----------
+  function buildSphere(rings, sectors, r) {
+    var pos = [], uv = [], idx = [];
+    for (var ring = 0; ring <= rings; ring++) {
+      var phi = ring / rings * Math.PI;
+      for (var sec = 0; sec <= sectors; sec++) {
+        var th = sec / sectors * TAU;
+        var x = Math.sin(phi) * Math.cos(th), y = Math.cos(phi), z = Math.sin(phi) * Math.sin(th);
+        pos.push(x * r, y * r, z * r);
+        uv.push(sec / sectors, ring / rings);
+      }
+    }
+    for (var rr = 0; rr < rings; rr++) for (var ss = 0; ss < sectors; ss++) {
+      var a = rr * (sectors + 1) + ss, b = a + sectors + 1;
+      idx.push(a, b, a + 1, b, b + 1, a + 1);
+    }
+    return { pos: new Float32Array(pos), uv: new Float32Array(uv), idx: new Uint16Array(idx) };
+  }
+
+  // ---------- shaders ----------
+  var VS = [
+    "attribute vec3 aPos; attribute vec2 aUV; attribute vec3 aN;",
+    "uniform mat4 uProj; uniform mat4 uView; uniform mat4 uModel;",
+    "varying vec2 vUV; varying vec3 vN; varying vec3 vP;",
+    "void main(){",
+    "  mat4 m = uProj * uView * uModel;",
+    "  vUV = aUV; vN = aN; vP = (uModel * vec4(aPos,1.0)).xyz;",
+    "  gl_Position = m * vec4(aPos,1.0);",
+    "}"
+  ].join("\n");
+  var FS = [
+    "precision mediump float;",
+    "uniform sampler2D uLand; uniform sampler2D uCity; uniform sampler2D uCloud;",
+    "uniform vec3 uCam; uniform vec3 uSun; uniform float uNight;",
+    "varying vec2 vUV; varying vec3 vN; varying vec3 vP;",
+    "void main(){",
+    "  vec3 n = normalize(vN);",
+    "  vec3 s = normalize(uSun);",
+    "  float ndl = dot(n, s);",
+    "  float day = smoothstep(-0.12, 0.22, ndl);",
+    "  vec3 land = texture2D(uLand, vUV).rgb;",
+    "  vec3 alb = mix(land, vec3(0.92, 0.95, 0.98), step(0.985, texture2D(uCloud, vUV).r));",
+    "  vec3 lit = alb * (0.05 + 1.15 * max(ndl, 0.0));",
+    "  vec3 city = texture2D(uCity, vUV).rgb * vec3(1.0, 0.75, 0.4) * (1.1 * (1.0 - day) * (1.0 - day));",
+    "  vec3 night = alb * vec3(0.10, 0.14, 0.22) + city;",
+    "  vec3 col = mix(lit, night, uNight);",
+    "  vec3 v = normalize(uCam - vP);",
+    "  float rim = pow(1.0 - max(dot(n, v), 0.0), 2.4);",
+    "  col += vec3(0.30, 0.52, 0.85) * rim * (0.35 + 0.55 * day);",
+    "  gl_FragColor = vec4(col, 1.0);",
+    "}"
+  ].join("\n");
+  var VS_STAR = [
+    "attribute vec3 aP; attribute float aM;",
+    "uniform mat4 uProj; uniform mat4 uView;",
+    "varying float vM;",
+    "void main(){ vM = aM; gl_Position = uProj * uView * vec4(aP, 1.0); gl_PointSize = 1.0 + 2.2 * aM; }"
+  ].join("\n");
+  var FS_STAR = [
+    "precision mediump float;",
+    "varying float vM;",
+    "void main(){ float d = length(gl_PointCoord - vec2(0.5)); float a = (1.0 - smoothstep(0.2, 0.5, d)) * (0.25 + 0.75 * vM); gl_FragColor = vec4(vec3(1.0, 0.98, 0.92), a); }"
+  ].join("\n");
+
+  function compile(type, src) {
+    var sh = gl.createShader(type);
+    gl.shaderSource(sh, src);
+    gl.compileShader(sh);
+    if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) {
+      throw new Error("shader: " + gl.getShaderInfoLog(sh));
+    }
+    return sh;
+  }
+  function program(vs, fs) {
+    var p = gl.createProgram();
+    gl.attachShader(p, compile(gl.VERTEX_SHADER, vs));
+    gl.attachShader(p, compile(gl.FRAGMENT_SHADER, fs));
+    gl.linkProgram(p);
+    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) {
+      throw new Error("link: " + gl.getProgramInfoLog(p));
+    }
+    return p;
+  }
+
+  var progP, progS;
+  try {
+    progP = program(VS, FS);
+    progS = program(VS_STAR, FS_STAR);
+  } catch (err) {
+    var hh = document.getElementById("hud");
+    if (hh) { hh.innerHTML = "<h1>Shader error</h1><div class='row'><span>" + err.message + "</span></div>"; }
+    return;
+  }
+
+  // ---------- buffers & textures ----------
+  var sph = buildSphere(48, 96, 1);
+  var posBuf = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, posBuf);
+  gl.bufferData(gl.ARRAY_BUFFER, sph.pos, gl.STATIC_DRAW);
+  var uvBuf = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, uvBuf);
+  gl.bufferData(gl.ARRAY_BUFFER, sph.uv, gl.STATIC_DRAW);
+  var nrmBuf = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, nrmBuf);
+  gl.bufferData(gl.ARRAY_BUFFER, sph.pos, gl.STATIC_DRAW); // positions are on the unit sphere * r, so they double as normals
+  var idxBuf = gl.createBuffer();
+  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, idxBuf);
+  gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, sph.idx, gl.STATIC_DRAW);
+
+  var STARS = 1400, starData = new Float32Array(STARS * 4);
+  (function () {
+    var rnd = mulberry32(777);
+    for (var i = 0; i < STARS; i++) {
+      var u = rnd() * 2 - 1, th = rnd() * TAU, s = Math.sqrt(1 - u * u);
+      var R = 40 + rnd() * 18;
+      starData[i * 4] = R * s * Math.cos(th);
+      starData[i * 4 + 1] = R * u;
+      starData[i * 4 + 2] = R * s * Math.sin(th);
+      starData[i * 4 + 3] = Math.pow(rnd(), 2.2);
+    }
+  })();
+  var starBuf = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, starBuf);
+  gl.bufferData(gl.ARRAY_BUFFER, starData, gl.STATIC_DRAW);
+
+  var tex = makeTextures();
+
+  var uP = {
+    proj: gl.getUniformLocation(progP, "uProj"),
+    view: gl.getUniformLocation(progP, "uView"),
+    model: gl.getUniformLocation(progP, "uModel"),
+    cam: gl.getUniformLocation(progP, "uCam"),
+    sun: gl.getUniformLocation(progP, "uSun"),
+    night: gl.getUniformLocation(progP, "uNight"),
+    land: gl.getUniformLocation(progP, "uLand"),
+    city: gl.getUniformLocation(progP, "uCity"),
+    cloud: gl.getUniformLocation(progP, "uCloud")
+  };
+  var aP = { pos: gl.getAttribLocation(progP, "aPos"), uv: gl.getAttribLocation(progP, "aUV"), n: gl.getAttribLocation(progP, "aN") };
+  var uS = { proj: gl.getUniformLocation(progS, "uProj"), view: gl.getUniformLocation(progS, "uView") };
+  var aSPos = gl.getAttribLocation(progS, "aP"), aSMag = gl.getAttribLocation(progS, "aM");
+
+  // ---------- camera ----------
+  var DEF = { az: 0.6, el: 0.38, dist: 3.2 };
+  var cam = { az: DEF.az, el: DEF.el, dist: DEF.dist, panX: 0, panY: 0 };
+  var spin = 0, spinSpeed = 0.05, autoRotate = true, night = 0, nightTarget = 0;
+  var proj = new Float32Array(16), view = new Float32Array(16), model = new Float32Array(16), tmp = new Float32Array(16);
+
+  function camPos(o) {
+    var ce = Math.cos(cam.el), se = Math.sin(cam.el);
+    o[0] = cam.panX + cam.dist * ce * Math.sin(cam.az);
+    o[1] = cam.panY + cam.dist * se;
+    o[2] = cam.dist * ce * Math.cos(cam.az);
+    return o;
+  }
+  function camForward(o) {
+    var ce = Math.cos(cam.el), se = Math.sin(cam.el);
+    o[0] = -ce * Math.sin(cam.az); o[1] = -se; o[2] = -ce * Math.cos(cam.az);
+    return o;
+  }
+  function camRight(o) {
+    var f = camPos(tmp);
+    o[0] = Math.cos(cam.az); o[1] = 0; o[2] = -Math.sin(cam.az);
+    void f;
+    return o;
+  }
+
+  // ---------- UI ----------
+  var fpsEl = document.getElementById("fps"), azEl = document.getElementById("az"),
+      elEl = document.getElementById("el"), distEl = document.getElementById("dist");
+  var btnDay = document.getElementById("btnDay"), btnAuto = document.getElementById("btnAuto"),
+      btnReset = document.getElementById("btnReset"), btnHelp = document.getElementById("btnHelp"),
+      help = document.getElementById("help");
+
+  function setNight(on) {
+    nightTarget = on ? 1 : 0;
+    btnDay.textContent = on ? "☾ Night" : "☀ Day";
+    btnDay.setAttribute("aria-pressed", on ? "true" : "false");
+  }
+  function setAuto(on) {
+    autoRotate = on;
+    btnAuto.setAttribute("aria-pressed", on ? "true" : "false");
+  }
+  function resetCam() {
+    cam.az = DEF.az; cam.el = DEF.el; cam.dist = DEF.dist; cam.panX = 0; cam.panY = 0;
+  }
+
+  btnDay.addEventListener("click", function () { setNight(nightTarget < 0.5); });
+  btnAuto.addEventListener("click", function () { setAuto(!autoRotate); });
+  btnReset.addEventListener("click", resetCam);
+  btnHelp.addEventListener("click", function () {
+    var open = help.hasAttribute("hidden");
+    if (open) { help.removeAttribute("hidden"); } else { help.setAttribute("hidden", ""); }
+    btnHelp.setAttribute("aria-pressed", open ? "true" : "false");
+  });
+  window.addEventListener("keydown", function (e) {
+    if (e.target && e.target.tagName === "BUTTON" && e.key === "Enter") return;
+    var k = e.key.toLowerCase();
+    if (k === "n") { setNight(nightTarget < 0.5); }
+    else if (k === "a") { setAuto(!autoRotate); }
+    else if (k === "r") { resetCam(); }
+  });
+
+  // ---------- pointer + wheel ----------
+  var ptrs = new Map(), dragging = false, lastX = 0, lastY = 0;
+  canvas.addEventListener("pointerdown", function (e) {
+    if (e.button === 2) { ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY, pan: true }); }
+    else { dragging = true; lastX = e.clientX; lastY = e.clientY; }
+    canvas.classList.add("grabbing");
+    canvas.setPointerCapture(e.pointerId);
+  });
+  canvas.addEventListener("pointermove", function (e) {
+    var p = ptrs.get(e.pointerId);
+    if (p) {
+      cam.panX -= (e.clientX - p.x) * 0.004 * cam.dist;
+      cam.panY += (e.clientY - p.y) * 0.004 * cam.dist;
+      p.x = e.clientX; p.y = e.clientY;
+      return;
+    }
+    if (!dragging) return;
+    cam.az -= (e.clientX - lastX) * 0.005;
+    cam.el = clamp(cam.el + (e.clientY - lastY) * 0.005, -1.45, 1.45);
+    lastX = e.clientX; lastY = e.clientY;
+  });
+  function endPointer(e) {
+    if (ptrs.has(e.pointerId)) { ptrs.delete(e.pointerId); }
+    if (e.pointerId === 1 || (!ptrs.size && !dragging)) { dragging = false; }
+    if (!ptrs.size && !dragging) { canvas.classList.remove("grabbing"); }
+  }
+  canvas.addEventListener("pointerup", endPointer);
+  canvas.addEventListener("pointercancel", endPointer);
+  canvas.addEventListener("contextmenu", function (e) { e.preventDefault(); });
+  canvas.addEventListener("wheel", function (e) {
+    e.preventDefault();
+    cam.dist = clamp(cam.dist * Math.exp(e.deltaY * 0.0012), 1.5, 12);
+  }, { passive: false });
+
+  // ---------- render ----------
+  var dpr = 1, W = 1, H = 1;
+  function resize() {
+    dpr = Math.min(window.devicePixelRatio || 1, 2);
+    var w = Math.max(1, Math.round(canvas.clientWidth * dpr));
+    var h = Math.max(1, Math.round(canvas.clientHeight * dpr));
+    if (w !== W || h !== H) { W = w; H = h; canvas.width = W; canvas.height = H; }
+  }
+  window.addEventListener("resize", resize);
+  resize();
+
+  var last = performance.now(), fpsAcc = 0, fpsN = 0, fpsT = 0;
+  var sun = [0, 0, 0], cp = [0, 0, 0], fwd = [0, 0, 0];
+
+  function frame(now) {
+    var dt = Math.min(0.05, (now - last) / 1000);
+    last = now;
+    resize();
+    if (autoRotate) { spin += spinSpeed * dt; }
+    night += (nightTarget - night) * Math.min(1, dt * 6);
+
+    var aspect = W / H;
+    m4persp(50 / 180, aspect, 0.1, 120, proj);
+    var ce = Math.cos(cam.el), se = Math.sin(cam.el);
+    var ex = cam.panX + cam.dist * ce * Math.sin(cam.az);
+    var ey = cam.panY + cam.dist * se;
+    var ez = cam.dist * ce * Math.cos(cam.az);
+    view[0] = 1; view[1] = 0; view[2] = 0; view[3] = 0;
+    view[4] = 0; view[5] = 1; view[6] = 0; view[7] = 0;
+    view[8] = 0; view[9] = 0; view[10] = 1; view[11] = 0;
+    view[12] = -ex; view[13] = -ey; view[14] = -ez; view[15] = 1;
+
+    gl.viewport(0, 0, W, H);
+    gl.clearColor(0.012, 0.016, 0.031, 1);
+    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+
+    // stars
+    gl.useProgram(progS);
+    gl.uniformMatrix4fv(uS.proj, false, proj);
+    gl.uniformMatrix4fv(uS.view, false, view);
+    gl.bindBuffer(gl.ARRAY_BUFFER, starBuf);
+    gl.enableVertexAttribArray(aSPos);
+    gl.vertexAttribPointer(aSPos, 3, gl.FLOAT, false, 16, 0);
+    gl.enableVertexAttribArray(aSMag);
+    gl.vertexAttribPointer(aSMag, 1, gl.FLOAT, false, 16, 12);
+    gl.drawArrays(gl.POINTS, 0, STARS);
+    gl.disableVertexAttribArray(aSPos);
+    gl.disableVertexAttribArray(aSMag);
+
+    // planet
+    gl.useProgram(progP);
+    m4rotY(spin, model);
+    gl.uniformMatrix4fv(uP.proj, false, proj);
+    gl.uniformMatrix4fv(uP.view, false, view);
+    gl.uniformMatrix4fv(uP.model, false, model);
+    gl.uniform3f(uP.cam, ex, ey, ez);
+    sun[0] = -Math.sin(spin); sun[1] = 0.25; sun[2] = -Math.cos(spin);
+    gl.uniform3fv(uP.sun, sun);
+    gl.uniform1f(uP.night, night);
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, tex.land); gl.uniform1i(uP.land, 0);
+    gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, tex.city); gl.uniform1i(uP.city, 1);
+    gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, tex.cloud); gl.uniform1i(uP.cloud, 2);
+    gl.bindBuffer(gl.ARRAY_BUFFER, posBuf);
+    gl.enableVertexAttribArray(aP.pos);
+    gl.vertexAttribPointer(aP.pos, 3, gl.FLOAT, false, 12, 0);
+    gl.bindBuffer(gl.ARRAY_BUFFER, uvBuf);
+    gl.enableVertexAttribArray(aP.uv);
+    gl.vertexAttribPointer(aP.uv, 2, gl.FLOAT, false, 8, 0);
+    gl.bindBuffer(gl.ARRAY_BUFFER, nrmBuf);
+    gl.enableVertexAttribArray(aP.n);
+    gl.vertexAttribPointer(aP.n, 3, gl.FLOAT, false, 12, 0);
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, idxBuf);
+    gl.drawElements(gl.TRIANGLES, sph.idx.length, gl.UNSIGNED_SHORT, 0);
+    gl.disableVertexAttribArray(aP.pos);
+    gl.disableVertexAttribArray(aP.uv);
+    gl.disableVertexAttribArray(aP.n);
+
+    // HUD readout (throttled)
+    fpsAcc += dt; fpsN++; fpsT += dt;
+    if (fpsT > 0.4) {
+      fpsEl.textContent = Math.round(fpsN / fpsAcc);
+      azEl.textContent = (((cam.az * R2D) % 360 + 360) % 360).toFixed(0) + "\u00b0";
+      elEl.textContent = (cam.el * R2D).toFixed(0) + "\u00b0";
+      distEl.textContent = cam.dist.toFixed(2);
+      fpsAcc = 0; fpsN = 0; fpsT = 0;
+    }
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

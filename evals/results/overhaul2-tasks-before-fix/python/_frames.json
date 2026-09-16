@@ -1,0 +1,41 @@
+[
+ {
+  "t": 0.0,
+  "keys": [
+   "run_id"
+  ],
+  "frame": {
+   "run_id": "adc0b7fc-4293-4bce-8624-16f41bc727d5"
+  }
+ },
+ {
+  "t": 0.0,
+  "keys": [
+   "session_id"
+  ],
+  "frame": {
+   "session_id": "a87ee80e-f171-489d-9911-2f600a126883"
+  }
+ },
+ {
+  "t": 7.5,
+  "keys": [
+   "stats"
+  ],
+  "frame": {
+   "stats": {
+    "prompt_tokens": 4164,
+    "generated_tokens": 55,
+    "prefill_tps": 1143.4123083699103,
+    "decode_tps": 37.7283965248711,
+    "tps_source": "engine",
+    "draft_n": 0,
+    "draft_n_accepted": 0,
+    "cached_tokens": 0,
+    "elapsed_s": 7.51,
+    "ttft_s": 6.08,
+    "run_id": "adc0b7fc-4293-4bce-8624-16f41bc727d5"
+   }
+  }
+ }
+]

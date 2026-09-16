@@ -1,0 +1,24 @@
+order_id,date,region,product,amount,qty
+1001,2026-01-15,North,Widget,$1234.50,3
+1002,01/22/2026,South,Gadget,€980.00,2
+1003,Feb 3 2026,East,Widget,1200,1
+1004,2026-02-10,West,Gizmo,"$2,450.00",5
+1005,02/14/2026,North,Gadget,$310.25,1
+1006,Mar 1 2026,South,Widget,€1500,4
+1007,2026-03-05,East,Gizmo,$875.00,2
+1002,01/22/2026,South,Gadget,€980.00,2
+1008,03/12/2026,,Widget,$640.00,2
+1009,Mar 20 2026,West,Gadget,,3
+1010,2026-03-28,North,Gizmo,$2100.00,6
+1011,04/02/2026,East,Widget,€720.50,2
+1012,Apr 9 2026,South,Gizmo,$1980.00,4
+1013,2026-04-15,West,Widget,$455.00,1
+1007,2026-03-05,East,Gizmo,$875.00,2
+1014,04/21/2026,North,Gadget,€1,130.00,3
+1015,May 2 2026,East,Gadget,$990.00,2
+1016,2026-05-11,South,Widget,,1
+1017,05/19/2026,West,Gizmo,$3050.00,7
+1018,May 27 2026,North,Widget,$860.00,2
+1019,2026-06-03,East,Gizmo,€2,240.00,5
+1020,06/10/2026,South,Gadget,$1,015.00,3
+--- end of export 2026-06-12 --- total rows: 22 ---,,,,,

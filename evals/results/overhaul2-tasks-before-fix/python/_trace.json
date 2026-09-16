@@ -1,0 +1,128 @@
+{
+ "id": "adc0b7fc-4293-4bce-8624-16f41bc727d5",
+ "session_id": "a87ee80e-f171-489d-9911-2f600a126883",
+ "preset": "chat",
+ "status": "done",
+ "stats": {
+  "tool_calls": 0,
+  "rounds": 1,
+  "visible_chars": 212,
+  "seconds": 7.51,
+  "tokens_prompt": 4164,
+  "tokens_cached": 0,
+  "tokens_generated": 55,
+  "ttft_s": 6.08,
+  "context": {
+   "spills": 0,
+   "spilled_chars": 0,
+   "prunes": 0,
+   "pruned_chars": 0,
+   "compactions": 0,
+   "compacted_messages": 0,
+   "peak_tokens": 4302
+  },
+  "cache_hit_mean": null,
+  "cache_hit_min": null
+ },
+ "created_at": "2026-09-16T04:07:34.088378",
+ "events": [
+  {
+   "seq": 1,
+   "type": "run_start",
+   "at": "2026-09-16T04:07:34.089423",
+   "data": {
+    "preset": "chat",
+    "tool_scope": "full",
+    "thinking": false,
+    "max_tool_calls": 60,
+    "message": "Write stats.py with a CLI that reads a CSV file and prints per-column mean, median and standard deviation for the numeric columns; write tests for it, run them, and make the tests pass before you hand it over.\n",
+    "inference": {
+     "temperature": 0.7,
+     "top_p": 0.8,
+     "top_k": 20,
+     "min_p": 0.0,
+     "repeat_penalty": 1.0,
+     "presence_penalty": 0.0,
+     "effort": "off",
+     "reasoning_budget": -1,
+     "max_tokens": 8192,
+     "history_tokens": 24000,
+     "thinking_effective": false
+    },
+    "mode": "standard",
+    "permission": "workspace_write",
+    "effort": "medium",
+    "workspace": "/Users/nickyrice/Documents/seymour-guide/seymour/evals/results/overhaul2-tasks/python",
+    "model_id": "Qwen3.8-Flash-Next-4bit",
+    "engine": "mlx-vlm 0.7.1 \u00b7 n-gram table on SSD",
+    "context_window": 250000,
+    "system_tokens": 4008,
+    "system_tokens_measured": false,
+    "tools_tokens": 2923,
+    "goal": ""
+   }
+  },
+  {
+   "seq": 2,
+   "type": "model_call",
+   "at": "2026-09-16T04:07:34.089625",
+   "data": {
+    "round": 1,
+    "messages": 5,
+    "max_tokens": 8192,
+    "thinking": false,
+    "prompt_tokens_est": 4302
+   }
+  },
+  {
+   "seq": 3,
+   "type": "model_result",
+   "at": "2026-09-16T04:07:41.598673",
+   "data": {
+    "round": 1,
+    "seconds": 7.51,
+    "visible_chars": 212,
+    "withheld": false,
+    "ttft_s": 6.08,
+    "messages_tokens_est": 4302,
+    "stats": {
+     "prompt_tokens": 4164,
+     "generated_tokens": 55,
+     "prefill_tps": 1143.4123083699103,
+     "decode_tps": 37.7283965248711,
+     "tps_source": "engine",
+     "draft_n": 0,
+     "draft_n_accepted": 0,
+     "cached_tokens": 0
+    }
+   }
+  },
+  {
+   "seq": 4,
+   "type": "run_end",
+   "at": "2026-09-16T04:07:41.599751",
+   "data": {
+    "status": "done",
+    "tool_calls": 0,
+    "rounds": 1,
+    "visible_chars": 212,
+    "seconds": 7.51,
+    "tokens_prompt": 4164,
+    "tokens_cached": 0,
+    "tokens_generated": 55,
+    "ttft_s": 6.08,
+    "context": {
+     "spills": 0,
+     "spilled_chars": 0,
+     "prunes": 0,
+     "pruned_chars": 0,
+     "compactions": 0,
+     "compacted_messages": 0,
+     "peak_tokens": 4302
+    },
+    "cache_hit_mean": null,
+    "cache_hit_min": null
+   }
+  }
+ ]
+}

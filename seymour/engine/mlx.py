@@ -607,8 +607,28 @@ class MlxEngine(EngineAdapter):
                     if chunk.get("usage"):
                         last = chunk
                     delta = (chunk.get("choices") or [{}])[0].get("delta", {}) or {}
+                    # The hidden channel, when the template has one: the
+                    # model profile reads this field NAME (never assumes
+                    # it). mlx-vlm 0.7.1 streams both `reasoning_content`
+                    # and `reasoning`; the first is the name llama-server
+                    # and mlx-lm use too. Measured 2026-09-16: without
+                    # this line the profile said "thinking channel none"
+                    # for every MLX-served model, the executor forced
+                    # thinking off, and the effort picker was a no-op.
+                    reasoning = delta.get("reasoning_content") or delta.get("reasoning")
+                    if reasoning:
+                        req.stats.setdefault("thinking_field",
+                                             "reasoning_content" if delta.get("reasoning_content") else "reasoning")
+                        # Reasoning is not relayed as text, but it IS
+                        # activity: the executor's watchdog reads these
+                        # two fields (a thinking model is not a stalled
+                        # one), and the round's trace records the count.
+                        req.stats["reasoning_chars"] = req.stats.get("reasoning_chars", 0) + len(reasoning)
+                        req.stats["last_activity"] = time.monotonic()
+                        self._mark_live(rid)
                     text = delta.get("content")
                     if text:
+                        req.stats["last_activity"] = time.monotonic()
                         if first_token_at is None:
                             first_token_at = time.perf_counter()
                             self._mark_live(rid)

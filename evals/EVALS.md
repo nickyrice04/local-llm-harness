@@ -185,3 +185,9 @@ side → `DSH_BASE_URL`, default 8080). Now:
   records the run's TTFT, prompt / cached / generated tokens and the
   cache-hit mean from the run log, so the instruments of Part 7 are
   comparable across harnesses and models.
+
+**First parity row (2026-09-15, Flash-Next 4-bit, one mlx-vlm 0.7.1 server):**
+`code-make-it-fast` — Seymour 1.00 / 90 s / 8 tools; dsh 0.25 / 16 s / 0 tool
+events (its SDK agent made no tool call against this model's XML tool
+dialect). Both rows carry the same backend block and the PARITY flag; see
+`results/compare-parity-flash-2026-09-15.md`.

@@ -54,3 +54,29 @@ async def test_the_plain_fake_yields_no_channel_and_an_estimate_and_assumed_is_h
     fallback = profile.assumed(caps, "s" * 40)
     assert fallback.source == "assumed" and fallback.thinking_channel is None and fallback.tool_protocol == "in-band"
     assert "assumed" in fallback.summary()
+
+
+class Recording(FakeEngine):
+    """A fake that records what the thinking probe asked for."""
+    asked: list = []
+
+    async def _generate(self, req: GenerationRequest):
+        Recording.asked.append(dict(req.template_kwargs or {}))
+        async for tok in super()._generate(req):
+            yield tok
+
+
+async def test_the_thinking_probe_asks_for_thinking_and_a_stale_probe_version_is_remeasured():
+    engine = Recording(delay=0.001)
+    caps = await engine.capabilities()
+    caps = caps.__class__(**{**caps.__dict__, "model_id": "versioned-model"})
+    Recording.asked.clear()
+    p = await profile.measure(engine, caps, "s" * 40, reuse=False)
+    # The tools probe turns thinking off; the thinking probe turns it ON explicitly.
+    assert {"enable_thinking": False} in Recording.asked and {"enable_thinking": True} in Recording.asked
+    assert p.probe_version == profile.PROBE_VERSION
+    # A profile stored by an older probe is not reused: load() says "measure again".
+    profile.save(profile.ModelProfile(**{**p.__dict__, "probe_version": profile.PROBE_VERSION - 1}))
+    assert profile.load("versioned-model") is None
+    profile.save(p)
+    assert profile.load("versioned-model") == p

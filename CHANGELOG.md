@@ -1,5 +1,28 @@
 # Changelog
 
+## 2026-09-16 — three fixes the eval suite forced, before it graded anything
+
+- **A reply that starts with a sentence and ends with a tool call now runs
+  the call**, in Qwen3.8's XML dialect too. Before, "I'll start by
+  reading the file…" followed by an XML call ended the run with the raw
+  call in the chat and nothing done.
+- **A tool argument that looks like JSON (a todo list, a JSON file's
+  content) no longer confuses the call parser** when the call is in the
+  XML dialect.
+- **Effort works on MLX-served models.** The profile now sees the model's
+  reasoning channel (it never had on mlx-lm / mlx-vlm), so "low / medium /
+  xhigh" turn thinking on instead of silently running with it off. On
+  mlx-vlm the three levels are the same level — the server does not pass
+  the effort to the template; NOTES.md has the measurement.
+- **A model that is thinking is no longer killed as "stalled".** The
+  watchdog now counts hidden reasoning as activity, and while the model
+  thinks the reply placeholder shows how much ("thinking… 4,120
+  characters · 38 s"); every round's trace records the reasoning size.
+- Stored model profiles re-measure once after this update (the probe
+  changed); add-on snapshots taken in the same millisecond no longer
+  overwrite each other.
+
+
 ## 2026-09-15 — Overhaul 2: sessions, modes, workspaces, and the Flash-Next backend
 
 What you will notice:

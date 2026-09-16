@@ -1,0 +1,128 @@
+{
+ "id": "36a6b63e-5731-4860-8acc-ee724734e3da",
+ "session_id": "af1c7cee-3553-47a1-8c80-f56299c89030",
+ "preset": "chat",
+ "status": "done",
+ "stats": {
+  "tool_calls": 0,
+  "rounds": 1,
+  "visible_chars": 183,
+  "seconds": 7.52,
+  "tokens_prompt": 4214,
+  "tokens_cached": 0,
+  "tokens_generated": 43,
+  "ttft_s": 6.1,
+  "context": {
+   "spills": 0,
+   "spilled_chars": 0,
+   "prunes": 0,
+   "pruned_chars": 0,
+   "compactions": 0,
+   "compacted_messages": 0,
+   "peak_tokens": 4367
+  },
+  "cache_hit_mean": null,
+  "cache_hit_min": null
+ },
+ "created_at": "2026-09-16T03:50:55.235537",
+ "events": [
+  {
+   "seq": 1,
+   "type": "run_start",
+   "at": "2026-09-16T03:50:55.236590",
+   "data": {
+    "preset": "chat",
+    "tool_scope": "full",
+    "thinking": false,
+    "max_tool_calls": 60,
+    "message": "Make a single self-contained HTML file, planet.html, with a three.js scene: a rotating textured planet with orbit controls and a day/night toggle button. Inline library from a CDN is not allowed as the only path \u2014 loading the library from a CDN is acceptable ONLY if the page also works offline; prefer a self-contained canvas/WebGL approach. Verify that the page renders without console errors and that the toggle visibly changes the scene before you hand it over.\n",
+    "inference": {
+     "temperature": 0.7,
+     "top_p": 0.8,
+     "top_k": 20,
+     "min_p": 0.0,
+     "repeat_penalty": 1.0,
+     "presence_penalty": 0.0,
+     "effort": "off",
+     "reasoning_budget": -1,
+     "max_tokens": 8192,
+     "history_tokens": 24000,
+     "thinking_effective": false
+    },
+    "mode": "standard",
+    "permission": "workspace_write",
+    "effort": "medium",
+    "workspace": "/Users/nickyrice/Documents/seymour-guide/seymour/evals/results/overhaul2-tasks/threejs",
+    "model_id": "Qwen3.8-Flash-Next-4bit",
+    "engine": "mlx-vlm 0.7.1 \u00b7 n-gram table on SSD",
+    "context_window": 250000,
+    "system_tokens": 4008,
+    "system_tokens_measured": false,
+    "tools_tokens": 2923,
+    "goal": ""
+   }
+  },
+  {
+   "seq": 2,
+   "type": "model_call",
+   "at": "2026-09-16T03:50:55.237039",
+   "data": {
+    "round": 1,
+    "messages": 5,
+    "max_tokens": 8192,
+    "thinking": false,
+    "prompt_tokens_est": 4367
+   }
+  },
+  {
+   "seq": 3,
+   "type": "model_result",
+   "at": "2026-09-16T03:51:02.761106",
+   "data": {
+    "round": 1,
+    "seconds": 7.52,
+    "visible_chars": 183,
+    "withheld": false,
+    "ttft_s": 6.1,
+    "messages_tokens_est": 4367,
+    "stats": {
+     "prompt_tokens": 4214,
+     "generated_tokens": 43,
+     "prefill_tps": 743.0695353435689,
+     "decode_tps": 29.45967277673209,
+     "tps_source": "engine",
+     "draft_n": 0,
+     "draft_n_accepted": 0,
+     "cached_tokens": 0
+    }
+   }
+  },
+  {
+   "seq": 4,
+   "type": "run_end",
+   "at": "2026-09-16T03:51:02.762332",
+   "data": {
+    "status": "done",
+    "tool_calls": 0,
+    "rounds": 1,
+    "visible_chars": 183,
+    "seconds": 7.52,
+    "tokens_prompt": 4214,
+    "tokens_cached": 0,
+    "tokens_generated": 43,
+    "ttft_s": 6.1,
+    "context": {
+     "spills": 0,
+     "spilled_chars": 0,
+     "prunes": 0,
+     "pruned_chars": 0,
+     "compactions": 0,
+     "compacted_messages": 0,
+     "peak_tokens": 4367
+    },
+    "cache_hit_mean": null,
+    "cache_hit_min": null
+   }
+  }
+ ]
+}

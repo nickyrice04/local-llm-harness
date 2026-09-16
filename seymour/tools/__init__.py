@@ -251,6 +251,19 @@ def parse_call(text: str) -> dict | None:
     """
     if not text:
         return None
+    # Qwen3.8's XML dialect is unambiguous where it appears: a
+    # <function=…> that opens before any "{" IS the call, and the JSON
+    # scan must not run first — it would dig a JSON-looking parameter
+    # VALUE (a todo_write list, a package.json being written) out as
+    # "the object", find no tool name in it, and refuse the call
+    # (measured 2026-09-16: the pptx run's todo list cost a repair round).
+    # The XML form carries file content in a parameter, so no fence is
+    # attached to it.
+    xml_at = text.find("<function=")
+    if xml_at != -1 and (text.find("{") == -1 or xml_at < text.find("{")):
+        xml = _parse_xml_call(text)
+        if xml is not None:
+            return xml
     body = fenced_body(text)
     if body is not None:
         # Parse the object alone; the fence is attached below. The object

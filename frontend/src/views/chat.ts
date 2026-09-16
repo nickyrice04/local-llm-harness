@@ -88,6 +88,7 @@ export function show(container: HTMLElement): ViewHandle {
   let stats: any = null;                        // the session's folded statistics (server)
   let runStats: Record<string, any> = {};       // run id → the run's own end stats (usage lines)
   let modelName = "";                           // the loaded model (status)
+  let engineName = "";                          // the serving program (status) — the effort note reads it
 
   // ---- The message column -------------------------------------------------
   const log = el("div.chat-log");
@@ -259,7 +260,7 @@ export function show(container: HTMLElement): ViewHandle {
   }
 
   const strip = el("div.status-strip");
-  const ring = el("button.ctx-ring", { type: "button", title: "context used — click for the breakdown" });
+  const ring = el("button.ctx-ring", { type: "button", title: "context used — click for the breakdown", "aria-label": "context used" });
   function renderRing(): void {
     const c = stats?.context;
     const window_ = c?.window || 0;
@@ -338,9 +339,9 @@ export function show(container: HTMLElement): ViewHandle {
   /** A menu of rows: {title, description?, checked?, disabled?, onpick}. */
   interface MenuRow { title: string; description?: string; note?: string; checked?: boolean; disabled?: boolean; onpick: () => void }
   function menu(rows: MenuRow[]): HTMLElement {
-    const list = el("div.popover.menu");
+    const list = el("div.popover.menu", { role: "menu" });
     for (const r of rows) {
-      const item = el("button.menu-item", { type: "button", disabled: !!r.disabled, onclick: (ev: Event) => { ev.stopPropagation(); closeMenu(); r.onpick(); } },
+      const item = el("button.menu-item", { type: "button", role: "menuitemradio", "aria-checked": r.checked ? "true" : "false", disabled: !!r.disabled, onclick: (ev: Event) => { ev.stopPropagation(); closeMenu(); r.onpick(); } },
         el("div.menu-title", {}, r.title, r.checked ? el("span.menu-check", {}, "✓") : null),
         r.description ? el("div.menu-desc", {}, r.description) : null,
         r.note ? el("div.menu-note", {}, r.note) : null);
@@ -372,7 +373,9 @@ export function show(container: HTMLElement): ViewHandle {
     pickers.replaceChildren(modeBtn);
     if (mode?.needs_workspace) {
       const wsName = eff.workspace ? eff.workspace.split("/").filter(Boolean).pop() : "choose a workspace";
-      const wsBtn = el("button.picker", { type: "button", disabled: isLocked, title: eff.workspace || "the folder this session's tools are confined to" },
+      // The locked picker says WHY it is locked, like the mode picker does.
+      const wsBtn = el("button.picker", { type: "button", disabled: isLocked, "aria-haspopup": "menu",
+        title: isLocked ? `${eff.workspace}\nlocked after the first reply — start a new session to change the folder` : (eff.workspace || "the folder this session's tools are confined to") },
         "📁 ", wsName ?? "", el("span.caret", {}, isLocked ? " 🔒" : " ▾"));
       wsBtn.onclick = (ev) => { ev.stopPropagation(); void openWorkspaceMenu(wsBtn); };
       pickers.append(wsBtn);
@@ -441,12 +444,12 @@ export function show(container: HTMLElement): ViewHandle {
     }
     fileInput.value = ""; renderChips();
   };
-  const attach = el("button.icon-btn", { type: "button", title: "Attach files (pdf, docx, csv, md, images…)" });
+  const attach = el("button.icon-btn", { type: "button", title: "Attach files (pdf, docx, csv, md, images…)", "aria-label": "attach files" });
   attach.append(icon("clip")); attach.onclick = () => fileInput.click();
   const permBtn = el("button.picker.small", { type: "button" });
   const effortBtn = el("button.picker.small.model-effort", { type: "button" });
-  const send = el("button.send-btn", { type: "button", title: "Send (Enter)" }, "↑") as HTMLButtonElement;
-  const stop = el("button.send-btn.stop", { type: "button", hidden: true, title: "Stop this run" }, "■") as HTMLButtonElement;
+  const send = el("button.send-btn", { type: "button", title: "Send (Enter)", "aria-label": "send" }, "↑") as HTMLButtonElement;
+  const stop = el("button.send-btn.stop", { type: "button", hidden: true, title: "Stop this run", "aria-label": "stop this run" }, "■") as HTMLButtonElement;
   function renderBottom(): void {
     const menus = session.menusNow(); const eff = session.effective();
     const perm = menus?.permissions.find((p) => p.id === eff.permission);
@@ -457,7 +460,13 @@ export function show(container: HTMLElement): ViewHandle {
     effortBtn.replaceChildren(el("span.model-name", {}, modelName || "no model loaded"), el("span.muted", {}, ` ${EFFORT_LABEL[eff.effort] ?? eff.effort}`), el("span.caret", {}, " ▾"));
     effortBtn.title = "the loaded model (Models tab) and this session's thinking effort";
     effortBtn.onclick = (ev) => { ev.stopPropagation(); openPopover(effortBtn, menu([
-      ...(menus?.efforts ?? []).map((e) => ({ title: `${EFFORT_LABEL[e] ?? e} effort`, description: e === "off" ? "no hidden thinking — fastest" : e === "xhigh" ? "the deepest thinking the model offers" : e === "low" ? "brief thinking" : "the default", checked: e === eff.effort, onpick: () => void applySetting({ effort: e }) })),
+      // Honest on mlx-vlm: its server forwards only thinking on/off to the
+      // template, so the three "on" levels are one level there (measured
+      // 2026-09-16, NOTES.md; ROADMAP #10).
+      ...(menus?.efforts ?? []).map((e) => ({ title: `${EFFORT_LABEL[e] ?? e} effort`,
+        description: e === "off" ? "no hidden thinking — fastest" : e === "xhigh" ? "the deepest thinking the model offers" : e === "low" ? "brief thinking" : "the default",
+        note: e !== "off" && /mlx-vlm/i.test(engineName) ? "on this server (mlx-vlm) low, medium and xhigh are the same level: thinking on" : undefined,
+        checked: e === eff.effort, onpick: () => void applySetting({ effort: e }) })),
       { title: "Change the model…", description: "in the Models tab (one model is loaded at a time)", onpick: () => showView("models") },
     ])); };
   }
@@ -479,7 +488,7 @@ export function show(container: HTMLElement): ViewHandle {
   let commands: { name: string; usage: string; description: string; where: string }[] | null = null;
   let atState: { start: number; dir: string; query: string; entries: any[]; sessions: any[]; index: number } | null = null;
   let slashState: { index: number; rows: any[] } | null = null;
-  const inputMenu = el("div.input-menu", { hidden: true });
+  const inputMenu = el("div.input-menu", { hidden: true, role: "listbox", "aria-label": "commands, files and sessions" });
 
   async function triggerMenus(): Promise<void> {
     const value = input.value; const pos = input.selectionStart ?? value.length;
@@ -517,13 +526,20 @@ export function show(container: HTMLElement): ViewHandle {
     if (atState) {
       const rows: { label: string; kind: string; value: string; insert: string }[] = [];
       for (const e of atState.entries) rows.push({ label: e.name + (e.kind === "folder" ? "/" : ""), kind: e.kind, value: e.path, insert: /\s/.test(e.path) ? `@"${e.path}"` : `@${e.path}` });
-      for (const s of atState.sessions) rows.push({ label: s.title, kind: "session", value: s.id, insert: `@session:${s.id}` });
+      // Sessions: at most eight, one per title (the list is long and
+      // repetitive), under their own head so they read as a second group.
+      const seenTitles = new Set<string>();
+      const sessionRows = atState.sessions.filter((s) => !seenTitles.has(s.title) && seenTitles.add(s.title)).slice(0, 8);
+      for (const s of sessionRows) rows.push({ label: s.title, kind: "session", value: s.id, insert: `@session:${s.id}` });
       const head = atState.dir ? `Files & folders · ${atState.dir}/` : "Files & folders";
-      inputMenu.append(el("div.input-menu-head", {}, session.currentWorkspace() ? head : "Sessions (no workspace in this mode)", el("span.grow"), el("span.key-hint", {}, "← up a level")));
+      // "← up a level" only where there is a level to go up to.
+      inputMenu.append(el("div.input-menu-head", {}, session.currentWorkspace() ? head : "Sessions (no workspace in this mode)", el("span.grow"), atState.dir ? el("span.key-hint", {}, "← up a level") : null));
       if (!rows.length) inputMenu.append(el("div.muted.input-menu-row", {}, "nothing matches"));
+      const firstSession = rows.findIndex((r) => r.kind === "session");
       rows.forEach((r, i) => {
+        if (i === firstSession && i > 0) inputMenu.append(el("div.input-menu-head", {}, "Sessions"));
         const active = i === atState!.index;
-        inputMenu.append(el("button.input-menu-row", { type: "button", className: `input-menu-row${active ? " active" : ""}`, onclick: () => pickAt(r) },
+        inputMenu.append(el("button.input-menu-row", { type: "button", role: "option", "aria-selected": active ? "true" : "false", className: `input-menu-row${active ? " active" : ""}`, onclick: () => pickAt(r) },
           el("span", {}, r.kind === "folder" ? "📁 " : r.kind === "session" ? "💬 " : "📄 ", r.label), el("span.grow"),
           active && r.kind === "folder" ? el("span.muted", {}, "Browse folder ", el("span.key-hint", {}, "Tab")) : null,
           active ? el("span.key-hint", {}, "Enter") : null, r.kind !== "session" ? el("span.muted", {}, " ›") : null));
@@ -639,6 +655,8 @@ export function show(container: HTMLElement): ViewHandle {
         if (frame.approved !== undefined) resolveApproval(frame.approved);
         if (frame.question) askQuestion(frame.question);
         if (frame.answered) { questionCard?.remove(); questionCard = null; }
+        // The model is reasoning (hidden channel): show the count, not a bare "…".
+        if (frame.thinking && reply.classList.contains("thinking")) reply.textContent = `thinking… ${Number(frame.thinking.chars).toLocaleString()} characters · ${frame.thinking.seconds} s`;
         if (frame.replace !== undefined) { reply.classList.remove("thinking"); raw = frame.replace; paint(); }
         if (frame.todos) { wake(); if (!todo) { todo = todoPanel(); cards.prepend(todo); } todoUpdate(todo, frame.todos); }
         if (frame.tool_progress) { const p = frame.tool_progress; wake(); if (!liveEl) { liveEl = codeCard(p.path ?? null, p.name); cards.append(liveEl); } cardProgress(liveEl, p); }
@@ -704,13 +722,13 @@ export function show(container: HTMLElement): ViewHandle {
   const tabs = el("div.sess-tabs", {},
     el("button.sess-tab.active", { type: "button" }, "Chat"),
     el("button.sess-tab", { type: "button", onclick: () => showView("trajectory") }, "Trajectory"));
-  const moreBtn = el("button.icon-btn", { type: "button", title: "more" }, "…");
+  const moreBtn = el("button.icon-btn", { type: "button", title: "more", "aria-label": "more actions", "aria-haspopup": "menu" }, "…");
   moreBtn.onclick = (ev) => { ev.stopPropagation(); openPopover(moreBtn, menu([
     { title: "Download the session log", description: "every message and every run event, as JSONL", disabled: !sessionId, onpick: () => { if (sessionId) window.location.href = `/api/sessions/${sessionId}/export`; } },
     { title: "Rename", disabled: !sessionId, onpick: () => { const t = prompt("Session title", titleEl.textContent ?? ""); if (t && sessionId) void session.updateSession({ title: t }).then(() => { titleEl.textContent = t; refreshSessions(); }); } },
     { title: "New session", description: "the pickers keep their last choices", onpick: () => { presetNew(); showView("chat"); } },
   ])); };
-  const filesToggle = el("button.icon-btn", { type: "button", title: "Files panel: browse and edit the session's workspace", onclick: () => showFiles(!filesVisible()) }, "▥");
+  const filesToggle = el("button.icon-btn", { type: "button", title: "Files panel: browse and edit the session's workspace", "aria-label": "files panel", onclick: () => showFiles(!filesVisible()) }, "▥");
   const header = el("div.sess-header", {}, el("div.sess-head-left", {}, titleEl, modeChip, tabs), el("span.grow"), moreBtn, filesToggle);
 
   async function loadSessionInfo(): Promise<void> {
@@ -753,7 +771,7 @@ export function show(container: HTMLElement): ViewHandle {
   renderChips();
   void (async () => {
     await session.loadMenus();
-    try { const status = await get<any>("/api/status"); modelName = status.capabilities?.model_id ?? ""; } catch { /* setup mode */ }
+    try { const status = await get<any>("/api/status"); modelName = status.capabilities?.model_id ?? ""; engineName = status.capabilities?.engine_name ?? ""; } catch { /* setup mode */ }
     if (sessionId) await openSession(sessionId); else { renderHero(); await loadSessionInfo(); }
     renderPickers(); renderComposerState(); renderStrip();
   })();
