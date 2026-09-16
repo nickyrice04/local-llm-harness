@@ -1,5 +1,49 @@
 # Changelog
 
+## 2026-09-16 — the UI overhaul (Nick's mockup, drawn in grape)
+
+- **A new shell.** Three framed columns on a dot-grid page: every panel is
+  a `.frame` with a rivet in each corner (two pseudo-elements paint all
+  four), one monospace face throughout (the 9 px pixel headline font is
+  gone), and the accent hue still drives every color — the mockup was
+  drawn in grape, and the six other accents get the same shapes.
+- **The rail collapses.** Click the eye (or Settings → Rail) and the left
+  column folds to a 62 px icon strip — the nav icons stay, the labels and
+  the conversation list go — so the conversation gets the width. The
+  choice is a preference like the rest.
+- **The look survives a restart.** Preferences now persist on the server
+  too (`PUT /api/prefs`, app_state key `ui_prefs`) as well as in the
+  browser; the two are reconciled by a timestamp at boot, newer wins.
+  Settings shows where the look is saved.
+- **Seymour's column is three panels.** SEYMOUR.EXE (the screen, with an
+  ONLINE / UNLOADING / OFFLINE reading from `/api/status`), SYSTEM STATUS
+  (gpu, memory, this session's context and cache hit — the same numbers
+  the ring and the strip show, reported by the chat view, never
+  recomputed) and SLOTS, with the package version in the footer.
+- **The session surface, restyled.** Tabs left, title and mode centered,
+  icon buttons right; both parties get an avatar box; copy / 👍 / 👎 /
+  branch are framed buttons with pixel glyphs; the composer's controls
+  read clip · workspace · model · ring · send; the strip ends in the
+  signal bars (lit while a model is loaded).
+- **The icon set is redrawn in outline** (thin one-cell strokes) and grows
+  the glyphs the new surface needs: folder, user, chip, ram, lines,
+  signal, copy, thumbs, files, more, stop.
+- **Fixed on the way (a three-lens review, 17 findings):** the avatar
+  frame's height is persisted only from a drag of its grip — a short
+  window or a hidden column used to overwrite it; the companion's
+  width-drag strip is inside the column's padding (its scroll box had
+  clipped it to 2 px); the phone layout flattens every grid variant
+  (avatar off, Code pane open); composer and pickers menus open upward
+  instead of into the scroll box; the header menu hangs under its own
+  row; the prefs push sends only changed keys and reconciles against the
+  boot-time stamp, so two browsers merge instead of overwriting; a stats
+  reply that lands after the view moved on paints nothing; the Code
+  pane re-fits when the rail or the column changes; the session header's
+  tabs no longer overflow into the title.
+- `scripts/dev_isolated_mode.py` runs a second Seymour beside a live one
+  (own data dir, no model, port 8000) — the shared database made the
+  setup-mode launcher adopt the running engine and die on its handshake.
+
 ## 2026-09-16 — three fixes the eval suite forced, before it graded anything
 
 - **A reply that starts with a sentence and ends with a tool call now runs

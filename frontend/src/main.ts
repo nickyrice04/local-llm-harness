@@ -14,7 +14,7 @@ import { initCodePane, toggle as toggleCode } from "./code";
 import { connect } from "./bus";
 import { Avatar } from "./avatar/avatar";
 import { initAvatarWindow } from "./avatar/window";
-import { initTheme } from "./theme";
+import { initTheme, onPrefs, prefs, toggleRail } from "./theme";
 import { icon } from "./icons";
 import { maybeShowTour } from "./onboarding";
 import { initSessionsRail } from "./sessions";
@@ -40,11 +40,25 @@ initTheme();
 // The event stream (reconnects itself forever).
 connect();
 connectProbe();                 // check_page's browser end (probe.ts)
-// The brand mark and the window's title-bar eye: the PIXEL eye, so every
-// piece of chrome speaks the same visual language.
+// The brand mark: the PIXEL eye, so every piece of chrome speaks the same
+// visual language. The whole brand block is the rail's collapse toggle
+// (2026-09-16): click the eye, the rail folds to an icon strip and the
+// conversation gets the width; click again, it unfolds.
 document.getElementById("brand-eye")?.append(icon("eye"));
-document.getElementById("aw-eye")?.append(icon("eye"));
-// Seymour's floating window: drag, resize, remember, health vitals.
+const brand = document.getElementById("brand") as HTMLButtonElement | null;
+if (brand) {
+  const relabel = () => {
+    const collapsed = prefs().railCollapsed;
+    brand.title = collapsed ? "Expand the rail" : "Collapse the rail (click the eye)";
+    brand.setAttribute("aria-expanded", collapsed ? "false" : "true");
+  };
+  brand.onclick = () => toggleRail();
+  // The label follows the PREF, not the click: Settings' Rail pills and
+  // the server copy adopted at boot change it too.
+  onPrefs(relabel);
+  relabel();
+}
+// Seymour's reserved column: drag, resize, remember, health vitals.
 initAvatarWindow();
 // Seymour himself, listening to the same events as everything else.
 new Avatar(
@@ -92,14 +106,18 @@ export function show(name: string): void {
   currentName = name in VIEWS ? name : "chat";
   current = (VIEWS[name] ?? VIEWS.chat!)();
   document.querySelectorAll<HTMLButtonElement>(".nav-btn").forEach((button) => {
-    button.classList.toggle("active", button.dataset.view === name);
+    const active = button.dataset.view === name;
+    button.classList.toggle("active", active);
+    button.setAttribute("aria-selected", active ? "true" : "false");
   });
 }
 
 // Build the nav buttons: a pixel icon + a label each (the icon set lives
 // in icons.ts; emoji would fight the retro look). The order tells the
 // product story: talk → discrete work → runs → the continuous seat →
-// everything that supports them.
+// everything that supports them. The label is its own span so the
+// collapsed rail can hide it and keep the icon; the title carries the
+// name for the tooltip that then stands in for it.
 const NAV: [string, string][] = [
   ["chat", "Chat"], ["trajectory", "Trajectory"], ["research", "Research"],
   ["primary", "Primary"], ["models", "Models"], ["memory", "Memory"],
@@ -109,9 +127,14 @@ const navBox = document.getElementById("nav")!;
 for (const [name, label] of NAV) {
   const button = document.createElement("button");
   button.className = "nav-btn";
+  button.type = "button";
   button.dataset.view = name;
-  // Trajectory reuses the wrench (tool work is what a traced run mostly is).
-  button.append(icon(name === "trajectory" ? "agent" : name), label);
+  button.title = label;
+  button.setAttribute("role", "tab");
+  const text = document.createElement("span");
+  text.className = "nav-label";
+  text.textContent = label;
+  button.append(icon(name), text);
   button.onclick = () => show(name);
   navBox.append(button);
 }

@@ -31,6 +31,7 @@ import { EditorView, drawSelection, highlightActiveLine, highlightActiveLineGutt
          keymap, lineNumbers } from "@codemirror/view";
 
 import { get, post } from "./api";
+import { onPrefs } from "./theme";
 import { on } from "./bus";
 import * as session from "./session";
 import { openDocument } from "./docviewer";
@@ -124,13 +125,19 @@ const NEEDED_PX = 320 + 480 + 24;
 function fitCompanion(): void {
   const body = document.body;
   if (!visible) { body.classList.remove("companion-collapsed"); return; }
-  if (body.classList.contains("avatar-off")) return;         // nothing to collapse
+  if (body.classList.contains("avatar-off")) { body.classList.remove("companion-collapsed"); return; }  // nothing to collapse
   const sidebar = document.getElementById("sidebar");
-  const companionW = parseInt(getComputedStyle(document.documentElement).getPropertyValue("--companion-w")) || 260;
-  const shell = body.clientWidth - (sidebar?.offsetWidth ?? 230);
+  const companionW = parseInt(getComputedStyle(document.documentElement).getPropertyValue("--companion-w")) || 290;
+  // The shell: the window minus the page's padding and the two column
+  // gaps (40 px, styles.css body) and the rail — measured live, since the
+  // rail collapses to an icon strip.
+  const shell = body.clientWidth - 40 - (sidebar?.offsetWidth ?? 250);
   body.classList.toggle("companion-collapsed", shell - companionW < NEEDED_PX);
 }
 window.addEventListener("resize", () => { if (visible) fitCompanion(); });
+// The rail's width, the column's width and its side are preferences:
+// re-fit whenever one changes (the eye, Settings, the edge drag).
+onPrefs(() => { if (visible) fitCompanion(); });
 const langConf = new Compartment();
 const readOnlyConf = new Compartment();
 

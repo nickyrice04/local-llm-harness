@@ -3,15 +3,16 @@
  * One list under the "New conversation" button: plain chats, agent tasks,
  * research runs — because "deep research is a chat, just a special kind
  * of chat" (the OOP framing: one base class, many subclasses). Each row
- * reads  [title] … • [kind symbol] • [cycle animation while live] — the
- * separators keep the symbol from crowding the title, and the cycle only
- * exists while something the conversation started actually holds an
- * engine slot (the scheduler's real ledger, never a timer).
+ * reads  [title] … [cycle while live] [kind symbol] — the symbol sits at
+ * the row's far edge (the mockup), and the cycle only exists while
+ * something the conversation started actually holds an engine slot (the
+ * scheduler's real ledger, never a timer).
  *
  * Mounted ONCE at boot (main.ts) and never destroyed: unlike views, the
  * rail is on every screen, so its bus subscriptions live for the app's
  * lifetime — which is also why starting new work or opening history is
- * possible from ANY tab, not just Chat.
+ * possible from ANY tab, not just Chat. When the rail is collapsed to
+ * an icon strip (theme.ts), CSS hides the rows and keeps the "+".
  */
 
 import { del, get } from "./api";
@@ -50,11 +51,14 @@ export async function refreshSessions(): Promise<void> {
   }[]>("/api/sessions");
   const current = currentSessionId();
 
-  const newButton = el("button.new-chat", {
+  // "New conversation": a framed button with rivets; in the collapsed
+  // rail only its "+" shows, so the title carries the words.
+  const newButton = el("button.new-chat.riveted", {
     type: "button",
+    title: "New conversation",
     onclick: () => { presetNew(); showView("chat"); },
   });
-  newButton.append(icon("plus"), document.createTextNode("New conversation"));
+  newButton.append(icon("plus"), el("span.new-chat-label", {}, "New conversation"));
 
   const items = sessions.map((s) => {
     const item = el("div.session-item", {
@@ -67,24 +71,23 @@ export async function refreshSessions(): Promise<void> {
     // of the row (the cycle's spot only exists while it's true).
     const folder = (s.workspace ?? "").split("/").filter(Boolean).pop();
     item.append(el("span.sess-title", { title: `${s.title}\n${s.mode ?? "standard"} mode${folder ? " · " + folder : ""}` }, s.title));
-    // • [kind symbol] — the same pixel icon as the matching tab.
-    item.append(el("span.sess-sep", {}, "•"));
+    // [cycle] — only while live in a slot (stepped rotation keeps the
+    // pixel look; see .live-cycle in styles.css).
+    if (s.active) {
+      const live = el("span.live-cycle", { title: "running right now" });
+      live.append(icon("cycle"));
+      item.append(live);
+    }
+    // [kind symbol] — the same pixel icon as the matching tab.
     const kindIcon = icon(
       s.kind === "research" ? "research"
         : s.kind === "agent" ? "agent"
         : s.kind === "primary" ? "primary" : "chat");
     kindIcon.classList.add("kind-icon");
     item.append(kindIcon);
-    // • [cycle] — only while live in a slot (stepped rotation keeps the
-    // pixel look; see .live-cycle in styles.css).
-    if (s.active) {
-      item.append(el("span.sess-sep", {}, "•"));
-      const live = el("span.live-cycle", { title: "running right now" });
-      live.append(icon("cycle"));
-      item.append(live);
-    }
     item.append(el("button.del", {
       type: "button",
+      title: "delete this conversation",
       onclick: async (event: Event) => {
         event.stopPropagation();       // deleting must not also OPEN it
         try {

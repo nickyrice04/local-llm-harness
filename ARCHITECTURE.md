@@ -131,7 +131,8 @@ whole design.
 | `seymour/routes/` | thin HTTP surface, one module per feature | ~10 routers vs Odysseus's ~46 (single user) |
 | `seymour/app.py` | wiring only — startup order: db → engine → handshake → scheduler → agent | the shell contains no logic |
 | `frontend/` | TypeScript sources (esbuild → `static/app.js`) | textContent-only rendering (XSS), SSE frame buffering |
-| `frontend/src/theme.ts` | user prefs (dark/light, accent, avatar hue, orientation, motion) → CSS variables + body classes, persisted in localStorage | applies instantly; the avatar subscribes for repaints |
+| `frontend/src/theme.ts` | user prefs (dark/light, accent, avatar hue, rail collapsed, orientation, motion) → CSS variables + body classes, persisted in localStorage AND on the server (`/api/prefs`, newer-wins by timestamp) | applies instantly; the avatar subscribes for repaints; a restart or a cleared browser keeps the look |
+| `seymour/routes/prefs.py` | the prefs' server copy: one JSON object of scalars in app_state (`ui_prefs`), merged on PUT | the frontend owns the vocabulary; the route only bounds and stores |
 | `frontend/src/icons.ts` | the pixel icon set: 16×16 text grids rendered as crisp SVG rects | inherits currentColor, so the theme recolors it |
 | `frontend/src/avatar/scene.ts` | procedural pixel scenes (desk+CRT, tea break, sleeping…) on a low-res canvas | tintable, animatable, recomposes for landscape/portrait |
 | `frontend/src/main.ts` | the view LIFECYCLE: switching a view destroys the old one (bus unsubscribes + stream aborts) | the structural fix for "background view hijacks the screen" |

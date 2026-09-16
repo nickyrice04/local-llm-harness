@@ -9,10 +9,32 @@
 import { get, post } from "../api";
 import { el, mount } from "../dom";
 import type { ViewHandle } from "../main";
-import { ACCENTS, AVATAR_HUES, BEZELS, prefs, save } from "../theme";
+import { ACCENTS, AVATAR_HUES, BEZELS, onPrefs, onSync, prefs, save, syncState } from "../theme";
 import { replayTour } from "../onboarding";
 
 export function show(container: HTMLElement): ViewHandle {
+  // Where the look is saved: the browser always has it; the server has it
+  // once PUT /api/prefs answered (then a restart, a cleared profile or a
+  // second browser all wake up with the same look).
+  const saveState = el("span.save-state");
+  const saveText = el("span");
+  saveState.append(el("span.aw-dot"), saveText);
+  function renderSave(): void {
+    const s = syncState();
+    saveState.className = `save-state ${s}`;
+    saveText.textContent = s === "saved" ? "saved on the server — a restart keeps it"
+      : s === "saving" ? "saving…" : "kept in this browser only (server unreachable)";
+  }
+  const unsubSync = onSync(renderSave);
+  renderSave();
+  // The pills follow the PREFS, wherever a change came from (the eye in
+  // the corner, the server copy adopted at boot, a drag of the column's
+  // edge) — debounced, because a drag saves many times a second.
+  let prefsTimer: number | undefined;
+  const unsubPrefs = onPrefs(() => {
+    clearTimeout(prefsTimer);
+    prefsTimer = setTimeout(refresh, 120) as unknown as number;
+  });
 
   /** A row of choice pills; the current one is marked. `pick` saves. */
   function pills<T extends string>(
@@ -22,7 +44,7 @@ export function show(container: HTMLElement): ViewHandle {
     return el("div.pill-row", {}, ...options.map((option) =>
       el("button", {
         className: `choice${option === current ? " active" : ""}`,
-        onclick: () => { pick(option); refresh(); },
+        onclick: () => pick(option),          // save() → onPrefs → refresh
       }, label ? label(option) : option)));
   }
 
@@ -35,7 +57,7 @@ export function show(container: HTMLElement): ViewHandle {
       el("button", {
         className: `choice swatch${hue === currentHue ? " active" : ""}`,
         title: name,
-        onclick: () => { pick(hue); refresh(); },
+        onclick: () => pick(hue),             // save() → onPrefs → refresh
         style: `--swatch-h:${hue}`,
       }, name)));
   }
@@ -46,11 +68,18 @@ export function show(container: HTMLElement): ViewHandle {
     mount(container,
       el("h2", {}, "Settings"),
       el("p.muted", {}, "Make Seymour yours. Everything applies instantly "
-        + "and is remembered on this machine."),
+        + "and is remembered — in this browser and on the server."),
+      el("div.row", {}, saveState),
 
       el("h3", {}, "Theme"),
       pills(["dark", "light", "system"], p.theme,
         (theme) => save({ theme })),
+
+      el("h3", {}, "Rail"),
+      el("p.muted", {}, "The left column: the full list, or an icon strip "
+        + "that gives the conversation the width. Clicking the eye toggles it too."),
+      pills(["expanded", "collapsed"], p.railCollapsed ? "collapsed" : "expanded",
+        (rail) => save({ railCollapsed: rail === "collapsed" })),
 
       el("h3", {}, "Accent color"),
       el("p.muted", {}, "Colors the interface: buttons, highlights, and the "
@@ -465,6 +494,6 @@ export function show(container: HTMLElement): ViewHandle {
   }
 
   refresh();
-  // No bus subscriptions — nothing to tear down.
-  return { destroy() { /* nothing subscribed */ } };
+  // The subscriptions: the save-state line and the prefs-driven redraw.
+  return { destroy() { unsubSync(); unsubPrefs(); clearTimeout(prefsTimer); } };
 }

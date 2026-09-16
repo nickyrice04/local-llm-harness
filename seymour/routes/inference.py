@@ -1,8 +1,9 @@
 """Inference settings' HTTP surface: read, change, reset.
 
-Server-side on purpose (unlike the look-and-feel prefs in localStorage):
-these change what every run does, evals must be able to set them, and
-the run trace records them — so they live where the runs live.
+Server-side on purpose: these change what every run does, evals must be
+able to set them, and the run trace records them — so they live where
+the runs live. (The look-and-feel prefs are server-side too since
+2026-09-16 — routes/prefs.py — but only so a restart keeps the theme.)
 """
 
 from fastapi import APIRouter

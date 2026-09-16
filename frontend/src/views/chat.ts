@@ -45,6 +45,7 @@ import { todoPanel, todoUpdate, toolCard, toolCardSettle, type ToolResult } from
 import { refreshSessions } from "../sessions";
 import * as session from "../session";
 import { ACCENTS, prefs, resolvedTheme } from "../theme";
+import { setVitals } from "../avatar/window";
 
 /** The active conversation id — module-level so it survives view switches. */
 let sessionId: string | null = null;
@@ -55,7 +56,7 @@ export function presetMode(m: string): void {
   session.setDraft({ mode: m === "agent" ? "standard" : m });
 }
 export function presetSession(id: string): void { sessionId = id; sessionKind = null; }
-export function presetNew(): void { sessionId = null; sessionKind = null; session.setCurrentSession(null); }
+export function presetNew(): void { sessionId = null; sessionKind = null; session.setCurrentSession(null); setVitals(null); }
 export function currentSessionId(): string | null { return sessionId; }
 
 interface Attachment { id: string; name: string; kind: string; }
@@ -122,8 +123,8 @@ export function show(container: HTMLElement): ViewHandle {
     if (role === "assistant") { if (text) renderMarkdown(body, text); }
     else body.textContent = text;
     const rowEl = role === "assistant"
-      ? el("div.msg-row.assistant", {}, el("div.msg-avatar", {}, icon("eye")), body)
-      : el("div.msg-row.user", {}, body);
+      ? el("div.msg-row.assistant", {}, el("div.msg-avatar", { title: "Seymour" }, icon("eye")), body)
+      : el("div.msg-row.user", {}, el("div.msg-avatar.user", { title: "you" }, icon("user")), body);
     rowEl.dataset.index = String(index);
     if (runId) rowEl.dataset.run = runId;
     log.append(rowEl);
@@ -135,10 +136,11 @@ export function show(container: HTMLElement): ViewHandle {
   /** The actions under a reply: copy · 👍 · 👎 · branch · usage · duration · time. */
   function actionsBar(index: number, runId: string, raw: string, live?: Record<string, any>): HTMLElement {
     const bar = el("div.msg-actions");
-    const copy = el("button.act", { title: "copy the reply as Markdown", onclick: () => { void navigator.clipboard?.writeText(raw); copy.textContent = "copied"; setTimeout(() => (copy.textContent = "copy"), 1200); } }, "copy");
-    const up = el("button.act", { title: "good reply — recorded on this run's log", onclick: () => rate(index, "positive", bar) }, "👍");
-    const down = el("button.act", { title: "poor reply — recorded, and a lesson may be distilled (Memory → lesson)", onclick: () => rate(index, "negative", bar) }, "👎");
-    const branch = el("button.act", { title: "branch a new session from this point", onclick: () => void branchAt(index) }, "branch");
+    const copyLabel = el("span", {}, "copy");
+    const copy = el("button.act", { type: "button", title: "copy the reply as Markdown", onclick: () => { void navigator.clipboard?.writeText(raw); copyLabel.textContent = "copied"; setTimeout(() => (copyLabel.textContent = "copy"), 1200); } }, icon("copy"), copyLabel);
+    const up = el("button.act", { type: "button", title: "good reply — recorded on this run's log", "aria-label": "good reply", onclick: () => { up.classList.add("rated"); down.classList.remove("rated"); rate(index, "positive", bar); } }, icon("thumbup"));
+    const down = el("button.act", { type: "button", title: "poor reply — recorded, and a lesson may be distilled (Memory → lesson)", "aria-label": "poor reply", onclick: () => { down.classList.add("rated"); up.classList.remove("rated"); rate(index, "negative", bar); } }, icon("thumbdown"));
+    const branch = el("button.act", { type: "button", title: "branch a new session from this point", onclick: () => void branchAt(index) }, icon("branch"), "branch");
     bar.append(copy, up, down, branch);
     const r = live ?? runStats[runId] ?? null;
     if (r) {
@@ -250,16 +252,29 @@ export function show(container: HTMLElement): ViewHandle {
 
   // ---- Statistics: the strip, the popovers, the ring ---------------------------
   async function refreshStats(): Promise<void> {
-    if (!sessionId) { stats = null; runStats = {}; renderStrip(); return; }
+    if (!sessionId) { stats = null; runStats = {}; setVitals(null); renderStrip(); return; }
+    const id = sessionId;
+    let fetched: any = null;
     try {
-      stats = await get<any>(`/api/sessions/${sessionId}/stats`);
-      runStats = {};
-      for (const r of stats.runs ?? []) runStats[r.id] = { ...(r.stats ?? {}), created_at: r.created_at };
-    } catch { stats = null; }
-    if (!destroyed) renderStrip();
+      fetched = await get<any>(`/api/sessions/${sessionId}/stats`);
+    } catch { fetched = null; }
+    // The view may have moved on while the request was out (a click on
+    // another conversation, a destroy): a late reply must paint nothing.
+    if (destroyed || sessionId !== id) return;
+    stats = fetched;
+    runStats = {};
+    for (const r of stats?.runs ?? []) runStats[r.id] = { ...(r.stats ?? {}), created_at: r.created_at };
+    // The companion's SYSTEM STATUS shows the same reading as the ring —
+    // reported, never recomputed (window.ts only paints it). A failed
+    // fetch reads "no run yet", not "no session": the session is open.
+    const ctx = stats?.context;
+    setVitals(ctx ? { used: ctx.used ?? 0, window: ctx.window ?? 0, cacheHit: stats.tokens?.cache_hit ?? null }
+                  : { used: 0, window: 0, cacheHit: null });
+    renderStrip();
   }
 
   const strip = el("div.status-strip");
+  const signal = el("span.strip-signal", { title: "the engine link: lit while a model is loaded" }, icon("signal"));
   const ring = el("button.ctx-ring", { type: "button", title: "context used — click for the breakdown", "aria-label": "context used" });
   function renderRing(): void {
     const c = stats?.context;
@@ -280,7 +295,8 @@ export function show(container: HTMLElement): ViewHandle {
   }
   function renderStrip(): void {
     renderRing();
-    if (!sessionId || !stats) { mount(strip); return; }
+    signal.classList.toggle("on", !!modelName);
+    if (!sessionId || !stats) { mount(strip, signal); return; }
     const t = stats.tokens ?? {};
     const left = el("button.strip-part", { type: "button", title: "session statistics" },
       icon("bolt"), ` ${stats.turns} turn${stats.turns === 1 ? "" : "s"} ${stats.steps} step${stats.steps === 1 ? "" : "s"} · ${stats.tps != null ? stats.tps + " tok/s" : "tok/s not measured"}`);
@@ -288,7 +304,7 @@ export function show(container: HTMLElement): ViewHandle {
     const right = el("button.strip-part", { type: "button", title: "token usage" },
       `${fmtTok(t.total)} tok · Cache hit ${t.cache_hit != null ? Math.round(t.cache_hit * 100) + "%" : "not measured"}`);
     right.onclick = (ev) => { ev.stopPropagation(); openPopover(right, tokensPopover(), true); };
-    mount(strip, left, el("span.strip-sep", {}, "·"), right);
+    mount(strip, left, el("span.strip-sep", {}, "•"), right, signal);
   }
   function kv(label: string, value: string): HTMLElement { return el("div.pop-row", {}, el("span.muted", {}, label), el("span.pop-val", {}, value)); }
   function statsPopover(): HTMLElement {
@@ -328,8 +344,11 @@ export function show(container: HTMLElement): ViewHandle {
   function openPopover(anchor: HTMLElement, content: HTMLElement, up = false): void {
     closeMenu();
     // `up`: the anchor sits at the bottom of the column (the ring, the
-    // strip), so the popover opens above it instead of below the fold.
-    const wrap = el("div.menu-wrap", { className: `menu-wrap${up ? " up" : ""}` }, content);
+    // strip, and every picker in the composer or the pickers row), so the
+    // popover opens above it instead of below the fold — where #view's
+    // scroll box would clip it (the 2026-09-16 review).
+    const openUp = up || anchor.closest(".composer-bottom, .sess-pickers") !== null;
+    const wrap = el("div.menu-wrap", { className: `menu-wrap${openUp ? " up" : ""}` }, content);
     anchor.after(wrap);
     openMenu = wrap;
   }
@@ -376,7 +395,7 @@ export function show(container: HTMLElement): ViewHandle {
       // The locked picker says WHY it is locked, like the mode picker does.
       const wsBtn = el("button.picker", { type: "button", disabled: isLocked, "aria-haspopup": "menu",
         title: isLocked ? `${eff.workspace}\nlocked after the first reply — start a new session to change the folder` : (eff.workspace || "the folder this session's tools are confined to") },
-        "📁 ", wsName ?? "", el("span.caret", {}, isLocked ? " 🔒" : " ▾"));
+        icon("folder"), wsName ?? "", el("span.caret", {}, isLocked ? " 🔒" : " ▾"));
       wsBtn.onclick = (ev) => { ev.stopPropagation(); void openWorkspaceMenu(wsBtn); };
       pickers.append(wsBtn);
     } else if (mode) {
@@ -420,7 +439,7 @@ export function show(container: HTMLElement): ViewHandle {
   }
 
   // ---- The composer card ------------------------------------------------------------------
-  const input = el("textarea.chat-input", { placeholder: "Describe what you want to build, / commands, @ files or sessions" }) as HTMLTextAreaElement;
+  const input = el("textarea.chat-input", { placeholder: "Message Seymour… write commands, @ files, or run tasks" }) as HTMLTextAreaElement;
   input.rows = 1;
   const autosize = () => { input.style.height = "auto"; input.style.height = `${Math.min(input.scrollHeight, 200)}px`; };
   input.addEventListener("input", () => { autosize(); void triggerMenus(); });
@@ -453,11 +472,11 @@ export function show(container: HTMLElement): ViewHandle {
   function renderBottom(): void {
     const menus = session.menusNow(); const eff = session.effective();
     const perm = menus?.permissions.find((p) => p.id === eff.permission);
-    permBtn.replaceChildren(document.createTextNode(`🛡 ${perm?.name ?? eff.permission}`), el("span.caret", {}, " ▾"));
+    permBtn.replaceChildren(icon("folder"), document.createTextNode(perm?.name ?? eff.permission), el("span.caret", {}, "▾"));
     permBtn.title = perm?.description ?? "permission level";
     permBtn.onclick = (ev) => { ev.stopPropagation(); openPopover(permBtn, menu((menus?.permissions ?? []).map((p) => ({
       title: p.name, description: p.description, checked: p.id === eff.permission, onpick: () => void applySetting({ permission: p.id }) })))); };
-    effortBtn.replaceChildren(el("span.model-name", {}, modelName || "no model loaded"), el("span.muted", {}, ` ${EFFORT_LABEL[eff.effort] ?? eff.effort}`), el("span.caret", {}, " ▾"));
+    effortBtn.replaceChildren(icon("cube"), el("span.model-name", {}, modelName || "no model loaded"), el("span.muted", {}, `${EFFORT_LABEL[eff.effort] ?? eff.effort}`), el("span.caret", {}, "▾"));
     effortBtn.title = "the loaded model (Models tab) and this session's thinking effort";
     effortBtn.onclick = (ev) => { ev.stopPropagation(); openPopover(effortBtn, menu([
       // Honest on mlx-vlm: its server forwards only thinking on/off to the
@@ -470,7 +489,7 @@ export function show(container: HTMLElement): ViewHandle {
       { title: "Change the model…", description: "in the Models tab (one model is loaded at a time)", onpick: () => showView("models") },
     ])); };
   }
-  const bottom = el("div.composer-bottom", {}, attach, permBtn, el("span.grow"), effortBtn, ring, send, stop);
+  const bottom = el("div.composer-bottom", {}, attach, permBtn, effortBtn, el("span.grow"), ring, el("span.composer-sep"), send, stop);
   const card = el("div.composer-card", {}, input, chipsRow, bottom);
 
   function renderComposerState(): void {
@@ -722,14 +741,17 @@ export function show(container: HTMLElement): ViewHandle {
   const tabs = el("div.sess-tabs", {},
     el("button.sess-tab.active", { type: "button" }, "Chat"),
     el("button.sess-tab", { type: "button", onclick: () => showView("trajectory") }, "Trajectory"));
-  const moreBtn = el("button.icon-btn", { type: "button", title: "more", "aria-label": "more actions", "aria-haspopup": "menu" }, "…");
+  const moreBtn = el("button.icon-btn", { type: "button", title: "more", "aria-label": "more actions", "aria-haspopup": "menu" }, icon("more"));
   moreBtn.onclick = (ev) => { ev.stopPropagation(); openPopover(moreBtn, menu([
     { title: "Download the session log", description: "every message and every run event, as JSONL", disabled: !sessionId, onpick: () => { if (sessionId) window.location.href = `/api/sessions/${sessionId}/export`; } },
     { title: "Rename", disabled: !sessionId, onpick: () => { const t = prompt("Session title", titleEl.textContent ?? ""); if (t && sessionId) void session.updateSession({ title: t }).then(() => { titleEl.textContent = t; refreshSessions(); }); } },
     { title: "New session", description: "the pickers keep their last choices", onpick: () => { presetNew(); showView("chat"); } },
   ])); };
-  const filesToggle = el("button.icon-btn", { type: "button", title: "Files panel: browse and edit the session's workspace", "aria-label": "files panel", onclick: () => showFiles(!filesVisible()) }, "▥");
-  const header = el("div.sess-header", {}, el("div.sess-head-left", {}, titleEl, modeChip, tabs), el("span.grow"), moreBtn, filesToggle);
+  const filesToggle = el("button.icon-btn", { type: "button", title: "Files panel: browse and edit the session's workspace", "aria-label": "files panel", onclick: () => showFiles(!filesVisible()) }, icon("files"));
+  const header = el("div.sess-header", {},
+    el("div.sess-head-left", {}, tabs),
+    el("div.sess-head-center", {}, titleEl, modeChip),
+    el("div.sess-head-right", {}, moreBtn, filesToggle));
 
   async function loadSessionInfo(): Promise<void> {
     if (!sessionId) { session.setCurrentSession(null); titleEl.textContent = "New session"; modeChip.textContent = ""; renderPickers(); renderComposerState(); return; }

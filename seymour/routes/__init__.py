@@ -23,3 +23,4 @@ from seymour.routes.workspace import router as workspace_router  # noqa: F401
 from seymour.routes.mcp import router as mcp_router              # noqa: F401
 from seymour.routes.skills import router as skills_router        # noqa: F401
 from seymour.routes.addons import router as addons_router      # noqa: F401
+from seymour.routes.prefs import router as prefs_router          # noqa: F401

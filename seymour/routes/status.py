@@ -9,6 +9,8 @@ come from here.
 import re
 import subprocess
 import time
+from importlib.metadata import PackageNotFoundError
+from importlib.metadata import version as _pkg_version
 
 from fastapi import APIRouter
 
@@ -17,6 +19,16 @@ from seymour.agent import power
 from seymour.db import get_state, set_state
 
 router = APIRouter(prefix="/api")
+
+
+def app_version() -> str:
+    """The package's version, for the UI's footer — from the installed
+    metadata (an editable install keeps it in step with pyproject.toml),
+    or "dev" when Seymour runs from a plain checkout."""
+    try:
+        return _pkg_version("seymour")
+    except PackageNotFoundError:
+        return "dev"
 
 
 @router.get("/status")
@@ -29,6 +41,7 @@ async def status():
     # The engine's live slot occupancy.
     stats = await runtime.engine.stats() if runtime.engine else None
     return {
+        "version": app_version(),
         "capabilities": caps.__dict__ if caps else None,
         # The model profile (engine/profile.py), with its one-line summary.
         "profile": ({**runtime.profile.__dict__, "summary": runtime.profile.summary(),
