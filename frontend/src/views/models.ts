@@ -63,6 +63,7 @@ export function show(container: HTMLElement): ViewHandle {
   async function refresh(): Promise<void> {
     const [local, download, engine, status] = await Promise.all([
       get<{ name: string; path: string; size: string; active: boolean; mtp: boolean;
+            resident?: string; offload?: { ngram_table: string; native_mtp: boolean } | null;
             backend: "gguf" | "mlx"; drafter?: string | null; quant?: string;
             context_max?: number; vision?: boolean; notes?: string[];
             fit: { level: string; required_gb: number; budget_gb: number } }[]>("/api/models"),
@@ -298,6 +299,11 @@ export function show(container: HTMLElement): ViewHandle {
           model.backend === "mlx" ? "MLX" : "GGUF"),
         el("span.muted", {}, model.size),
         fitChip(model.fit),
+        // Flash-Next-class checkpoints: the n-gram table is served from
+        // SSD, never loaded (engine/ple_ssd.py) — the fit judges what is
+        // actually resident, and the chip says so.
+        model.offload ? el("span.badge.mtp", { title: `the ${model.offload.ngram_table} n-gram table stays on SSD and is gathered per token; resident weights ${model.resident}${model.offload.native_mtp ? " · a native MTP block is in the checkpoint (no drafter built yet)" : ""}` },
+                           `n-gram on SSD · ${model.resident} resident`) : null,
         // MTP: for a .gguf, the file carries draft heads; for MLX, a
         // compatible drafter checkpoint sits next to the weights.
         model.mtp ? el("span.badge", { className: "badge mtp",

@@ -43,6 +43,7 @@ from seymour.routes import (
     workspace_router,
     mcp_router,
     skills_router,
+    addons_router,
 )
 from seymour.scheduler.core import Scheduler
 
@@ -161,6 +162,7 @@ app.include_router(inference_router)
 app.include_router(workspace_router)
 app.include_router(mcp_router)
 app.include_router(skills_router)
+app.include_router(addons_router)
 app.include_router(memory_router)
 app.include_router(soul_router)
 app.include_router(status_router)

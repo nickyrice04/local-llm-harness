@@ -19,8 +19,11 @@ Layout (one module per family, each readable on its own):
     ask.py        ask_user_question — one question, in the thread
     images.py     read_image — for a model that can see
     git.py        git_overview / git_file_diff / git_hunk
-    subagent.py   task / tasks — child runs with a blank context
-    context.py    the run scope tools read (which run, side channels)
+    subagent.py   task / tasks — kept, NOT registered (no agent spawns agents)
+    ptc.py        run_code — PTC mode's SDK-driving tool
+    research_tool.py  deep_research — the research pipeline as a tool
+    creator.py    inspect_runtime / write_addon — Creator mode
+    context.py    the run scope tools read (which run, root, permission, side channels)
 
 Design rules (the tier taxonomy is oh-my-pi's; the guards are dsh's and
 Odysseus's — see ACKNOWLEDGMENTS.md):
@@ -96,35 +99,59 @@ def describe_call(tool: Tool, args: dict) -> str:
 # --------------------------------------------------------------------------- #
 
 from seymour.tools import (  # noqa: E402  (after Tool)
-    ask, files, git, images, jobs, memory, probe, shell, skills_tool, structure, subagent, todo, verify_tool, web)
+    ask, creator, files, git, images, jobs, memory, probe, ptc, research_tool, shell, skills_tool,
+    structure, todo, verify_tool, web)
 
+# NOT registered (2026-09-15): tools/subagent.py's `task` / `tasks`. The
+# rule is now "an agent may not summon other agents; the person fills
+# the other serving slots". The module stays for its contract text and
+# tests; no mode's catalog can name it (modes.py) and the registry does
+# not carry it, so there is no spawn path a model can reach.
 TOOLS: dict[str, Tool] = {
     tool.name: tool
     for tool in [*web.TOOLS, *files.TOOLS, *structure.TOOLS, *shell.TOOLS, *jobs.TOOLS, *memory.TOOLS,
                  *skills_tool.TOOLS, *probe.TOOLS, *verify_tool.TOOLS, *todo.TOOLS, *ask.TOOLS, *images.TOOLS,
-                 *git.TOOLS, *subagent.TOOLS]
+                 *git.TOOLS, *research_tool.TOOLS, *ptc.TOOLS, *creator.TOOLS]
 }
 
 
-def catalog(scope: str = "full") -> dict[str, Tool]:
-    """The registry filtered by scope: "full" = everything; "read_only" =
-    observing tools only (by each tool's declared tier, not a name list)."""
-    if scope == "full":
-        return dict(TOOLS)
-    return {name: tool for name, tool in TOOLS.items() if tool.tier == "read"}
+def catalog(scope: str = "full", names=None, permission: str = "full") -> dict[str, Tool]:
+    """The registry filtered three ways, all by declared facts:
+
+        scope       "full" = everything; "read_only" = read-tier only
+                    (the legacy two-way switch the agent loop uses)
+        names       a mode's tool names (modes.py); None = no filter.
+                    MCP tools (mcp__*) are included when the mode allows
+                    them — the caller passes them in the set.
+        permission  the session's level: tiers above it are REMOVED from
+                    the catalog (a read-only session never sees
+                    write_file, so it cannot even try)
+    """
+    from seymour import modes as _modes
+    out = {}
+    for name, tool in TOOLS.items():
+        if scope != "full" and tool.tier != "read":
+            continue
+        if names is not None and name not in names:
+            continue
+        if not _modes.tier_allowed(permission, tool.tier):
+            continue
+        out[name] = tool
+    return out
 
 
-def render_catalog(scope: str = "full", loop_tools: bool = False) -> str:
+def render_catalog(scope: str = "full", loop_tools: bool = False, names=None,
+                   permission: str = "full") -> str:
     """The tool list as it appears in a system prompt.
 
-    Static text for a given scope — it must be byte-identical on every
-    step, or it would break the prompt cache (the byte-identical-prefix
-    rule). `loop_tools` appends the two task-mutating tools the agent
-    loop implements itself (remember_progress, ask_user) so the agent
-    sees ONE complete menu.
+    Static text for a given (scope, names, permission) — it must be
+    byte-identical on every step, or it would break the prompt cache
+    (the byte-identical-prefix rule). `loop_tools` appends the two
+    task-mutating tools the agent loop implements itself
+    (remember_progress, ask_user) so the agent sees ONE complete menu.
     """
     lines = []
-    for tool in catalog(scope).values():
+    for tool in catalog(scope, names, permission).values():
         arg_list = ", ".join(
             f'"{a}": <{d}>' + ("" if a not in tool.optional else " (optional)")
             for a, d in tool.args.items())
@@ -157,6 +184,31 @@ def render_catalog(scope: str = "full", loop_tools: bool = False) -> str:
 # but a model TRAINED on <tool_call> sometimes reaches for it anyway —
 # accepting it costs nothing and saves a repair round.
 _TOOL_CALL_TAG = re.compile(r"<tool_call>\s*(\{.*?\})\s*</tool_call>", re.DOTALL)
+# Qwen3.8's XML dialect (measured 2026-09-15 on Flash-Next: every call
+# came in this shape and was refused four times in a row):
+#
+#     <tool_call>
+#     <function=read_file>
+#     <parameter=path>
+#     hello_world.py
+#     </parameter>
+#     </function>
+#     </tool_call>
+#
+# Values are raw text (a whole file fits in a parameter with no escaping
+# at all, which is better than JSON for code); a value is stripped of the
+# one newline the format puts around it and otherwise kept verbatim.
+_XML_FUNCTION = re.compile(r"<function=([A-Za-z0-9_.-]+)>(.*?)</function>", re.DOTALL)
+_XML_PARAMETER = re.compile(r"<parameter=([A-Za-z0-9_.-]+)>\n?(.*?)\n?</parameter>", re.DOTALL)
+
+
+def _parse_xml_call(text: str) -> dict | None:
+    """The XML function form → {"tool", "args"}, or None."""
+    match = _XML_FUNCTION.search(text)
+    if not match:
+        return None
+    args = {key: value for key, value in _XML_PARAMETER.findall(match.group(2))}
+    return {"tool": match.group(1).strip(), "args": args}
 
 
 # File content as a FENCED BLOCK after the call, instead of a JSON string:
@@ -208,6 +260,12 @@ def parse_call(text: str) -> dict | None:
     match = _TOOL_CALL_TAG.search(text)
     candidate = parse_json_object(match.group(1) if match else text)
     if not isinstance(candidate, dict):
+        xml = _parse_xml_call(text)
+        if xml is not None:
+            field = _BODY_FIELD.get(xml["tool"])
+            if body is not None and field and not xml["args"].get(field):
+                xml["args"] = {**xml["args"], field: body}
+            return xml
         return None
     name = candidate.get("tool") or candidate.get("name") or candidate.get("function")
     if isinstance(name, dict):                    # {"function": {"name": ..}}
@@ -245,7 +303,7 @@ def parse_call(text: str) -> dict | None:
 # stopped). These regexes pull the name, the path and the growing
 # content string out of the raw buffer; _unescape_partial turns the JSON
 # escapes back into text even when the string is cut mid-escape.
-_PEEK_NAME = re.compile(r'"(?:tool|name)"\s*:\s*"([A-Za-z0-9_.-]+)"')
+_PEEK_NAME = re.compile(r'"(?:tool|name)"\s*:\s*"([A-Za-z0-9_.-]+)"|<function=([A-Za-z0-9_.-]+)>')
 _PEEK_PATH = re.compile(r'"path"\s*:\s*"((?:[^"\\]|\\.)*)"')
 _PEEK_CONTENT = re.compile(r'"(?:content|text|new_string|command|query|url)"\s*:\s*"')
 _ESCAPES = {"n": "\n", "t": "\t", "r": "\r", '"': '"', "\\": "\\", "/": "/", "b": "\b", "f": "\f"}
@@ -301,7 +359,7 @@ def peek_call(text: str, tail_chars: int = 400) -> dict:
         decoded = _unescape_partial(raw)
         tail = decoded[-tail_chars:]
     return {
-        "name": name.group(1) if name else None,
+        "name": (name.group(1) or name.group(2)) if name else None,
         "path": _unescape_partial(path.group(1)) if path else None,
         "chars": len(text),
         "tail": tail,
@@ -387,6 +445,17 @@ async def execute(name: str, args: dict) -> str:
     if tool is None:
         return (f"Unknown tool: {name}. Available tools: "
                 + ", ".join(TOOLS) + ".")
+    # The permission level is enforced HERE, in the tool layer, for every
+    # caller (a chat run, the agent loop, a run_code program's nested
+    # call): a tier the session's level does not allow is refused with
+    # the remedy named, before the tool runs.
+    from seymour import modes as _modes
+    from seymour.tools import context as _ctx
+    level = _ctx.permission.get()
+    if not _modes.tier_allowed(level, tool.tier):
+        return (f"Refused: {name} is a {tool.tier}-tier tool and this session's permission "
+                f"level is {_modes.PERMISSIONS[_modes.permission(level)]['name']}. Ask your person "
+                f"to raise the permission (the composer's shield menu) or work read-only.")
     try:
         result = await tool.func(**_coerce(tool, args if isinstance(args, dict) else {}))
     except Exception as error:

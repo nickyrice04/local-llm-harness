@@ -182,3 +182,53 @@ remains, ranked:
    has the rest. Rebuilding cards from the run log is ~half a day.
 8. **Structural read with tree-sitter** only if the regex outline proves
    insufficient on real repos (it handles py/js/ts/md/html/css today).
+
+## 2026-09-15: after the second overhaul — what is now left
+
+Shipped today (HARNESS.md, "The second overhaul"): the session model
+(mode first, workspace second, three permission levels, effort), `/`
+commands and `@` mentions, the six modes including PTC's `run_code` and
+the two workspace-less modes, the session statistics / token usage /
+context breakdown instruments, message actions with the lessons
+mechanism, the Trajectory view, the re-rooted Files panel, add-ons with
+snapshots and revert, the n-gram SSD offload for Flash-Next, the
+mutual-exclusion guard, and backend parity in the comparison runner.
+What remains, ranked by how much it moves the machine:
+
+1. **Flash-Next in the daily loop.** The mlx-community 4-bit conversion
+   runs correctly through the offload (NOTES.md has the numbers); the
+   oQ4-MTP conversion does not on upstream mlx-vlm (garbage on 0.6.17 and
+   0.7.1, table or no table). Make `Qwen3.8-Flash-Next-4bit` the loop
+   model once a full eval run on it lands, and file the oQ4 finding
+   upstream (it is either an oMLX-layout checkpoint or an upstream
+   qwen4_exp bug; the controls are in NOTES.md). ~half a day of evals.
+2. **A native-MTP drafter for qwen4_exp.** The checkpoint's own 76 MTP
+   tensors (fc_embedding / fc_hidden, hyper-connection mixers, one QSA
+   layer) do not fit mlx-vlm's `qwen3_5_mtp` drafter; a `qwen4_exp_mtp`
+   drafter + splitter is the missing piece for Lightning-MTP-class speed
+   (oMLX: 58–67 tok/s at 94–98 GB; Seymour today: see NOTES.md, no
+   drafter). ~2 days, upstream-shaped.
+3. **Hot-row cache for the table.** The gather serves from the page cache
+   today; a bounded in-process LRU of dequantized rows (prose repeats
+   its n-grams) would cut the per-token CPU sync. Measure first: NOTES.md
+   records the gather's share of wall-clock. ~half a day.
+4. **INT8-activation prefill on M5 and gathered QSA** (oMLX 0.7's other
+   gains): kernel work in mlx-vlm's court; track upstream.
+5. **Native tool calling, eval-gated** — unchanged from the last roadmap;
+   the profile measures whether the template accepts `tools`.
+6. **The Files panel as tabs.** The tree is a column with a Files tab
+   that un-folds it; dsh's browser-in-a-tab with split / full-screen
+   toggles is a layout pass away. ~half a day.
+7. **`@` picker: fuzzy search across the whole tree**, not one level at
+   a time (the level-at-a-time contract is dsh's; a search box on top is
+   cheap). ~2 hours.
+8. **The judge subagent on Flash-Next vs the 27B** with the Part 15 task
+   suite (xlsx, pptx, three.js, Python) — the comparison the instruments
+   were built for.
+9. **Prefix-cache retention on Flash-Next.** mlx-vlm's exact-checkpoint
+   cache skips its stores for this model even with the budget and reserve
+   raised (NOTES.md has the counters); the cache-hit instrument reads 0 %
+   and every round re-prefills ~4k tokens (3.3–3.6 s TTFT). Either find
+   the headroom term that fails (instrument `_make_room` in the child
+   through `mlx_vlm_server.py`) or report upstream with the numbers.
+   Worth ~2 s per round on every tool loop. ~half a day.

@@ -304,6 +304,12 @@ class LlamaCppEngine(EngineAdapter):
         return self._external
 
     @property
+    def url(self) -> str:
+        """The OpenAI-compatible base URL this engine serves — what a
+        second harness must be pointed at for a fair comparison."""
+        return settings.llama_url
+
+    @property
     def model_name(self) -> str:
         """The served model's filename (for display and comparisons)."""
         return self._model_path.name

@@ -64,3 +64,6 @@ logs/
 # Local model weights folder (capitalized on this machine) and build metadata.
 Models/
 *.egg-info/
+
+# The isolated venv used to test newer mlx-vlm builds (2026-09-15).
+.venv-flash/

@@ -48,6 +48,10 @@ class EngineCapabilities:
                                   # what decides whether MTP pays: accepted
                                   # tokens are nearly free, rejected ones
                                   # cost extra compute. 0.0 = not measured.
+    ple_offload: bool = False     # Flash-Next-class: the n-gram table is
+                                  # served from SSD by the patched child
+                                  # (engine/ple_ssd.py); its size follows.
+    ple_table_gb: float = 0.0
     measured_on_battery: bool = False  # were the probes run on battery?
                                   # Measured 2026-09-03: on battery macOS
                                   # duty-cycles GPU compute (bursts of full

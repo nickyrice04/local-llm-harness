@@ -158,3 +158,30 @@ SEYMOUR_BASE=http://127.0.0.1:8000 .venv/bin/python evals/compare/run.py --label
 .venv/bin/python evals/judge/packet.py --label v2          # then judge, then:
 .venv/bin/python evals/judge/packet.py --collect --label v2
 ```
+
+## Parity (2026-09-15)
+
+Nick's rule: a dsh-vs-Seymour comparison counts only when **both harnesses
+hit the same backend** — one server process, one model, one
+sampling/thinking configuration. Before this date they did not (dsh's Web
+UI → a standalone mlx_vlm on 8090; Seymour → 8082/8080; the runner's dsh
+side → `DSH_BASE_URL`, default 8080). Now:
+
+- `run.py` reads the engine Seymour is actually using from `/api/status`
+  (`engine.url`, `engine.name`, `capabilities.model_id`) and points dsh's
+  SDK at exactly that server. `--dsh-base-url` still exists for a
+  deliberate deviation, and a deviating row is marked **UNUSABLE**.
+- The effort is one value for both sides (`--effort`, default medium):
+  Seymour's session is created with it; dsh's SDK receives it when its
+  constructor accepts `reasoning_effort` and the record says whether it
+  did (`effort_passed_to_sdk`).
+- Every result row carries a `backend` block — url, program, model,
+  sampling settings, effort, parity flag, usable flag — and the report
+  prints it per row and the header names it. Means are computed over
+  usable rows only. A run that cannot prove parity (no engine url in the
+  status) refuses to start.
+- Seymour's side runs as a Standard-mode session on the eval workspace at
+  Full Access (unattended, as dsh's danger-full-access); the row also
+  records the run's TTFT, prompt / cached / generated tokens and the
+  cache-hit mean from the run log, so the instruments of Part 7 are
+  comparable across harnesses and models.

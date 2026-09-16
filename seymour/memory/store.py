@@ -38,7 +38,7 @@ MAX_INJECTED = 5            # never inject more than this many memories
 # The category vocabulary (the Odysseus set — see ACKNOWLEDGMENTS.md).
 # Categories drive retrieval boosts and the UI's chips; anything else
 # degrades to "fact" instead of polluting the store.
-CATEGORIES = ("fact", "identity", "preference", "contact", "project", "goal")
+CATEGORIES = ("fact", "identity", "preference", "contact", "project", "goal", "lesson")
 # CORE categories are who-the-user-IS facts: when pinned, they ride in
 # EVERY chat (capped), not just relevant ones.
 CORE_CATEGORIES = ("identity", "contact")

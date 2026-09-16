@@ -88,6 +88,9 @@ class Economy:
         # summarizer.
         self._extra_state = extra_state
         self.request_text = ""
+        # /compact (2026-09-15): the next prepare() prunes and compacts
+        # regardless of pressure, once — the person asked for room now.
+        self.force_now = False
         # The running tally the run_end event reports.
         self.stats = {"spills": 0, "spilled_chars": 0, "prunes": 0, "pruned_chars": 0,
                       "compactions": 0, "compacted_messages": 0, "peak_tokens": 0}
@@ -147,7 +150,10 @@ class Economy:
         tokens = estimate_tokens(convo)
         self.stats["peak_tokens"] = max(self.stats["peak_tokens"], tokens)
         budget = self._budget()
-        if tokens < budget * self.prune_at:
+        forced, self.force_now = self.force_now, False
+        if forced:
+            self._on_event("context", what="compact requested", tokens=tokens, budget_tokens=budget)
+        if tokens < budget * self.prune_at and not forced:
             return convo
         # ---- prune ---------------------------------------------------------
         pruned, actions = _prune.prune(convo, self.keep)
@@ -158,7 +164,7 @@ class Economy:
             self._on_event("context", what="prune", before_tokens=tokens, after_tokens=after,
                            budget_tokens=budget, actions=actions[:40], count=len(actions))
             convo, tokens = pruned, after
-        if tokens < budget * self.compact_at:
+        if tokens < budget * self.compact_at and not forced:
             return convo
         # ---- compact -------------------------------------------------------
         chosen = _compact.choose_range(convo, self.keep)

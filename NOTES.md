@@ -1171,3 +1171,132 @@ solar system)." This round:
     prompt names soffice (Seymour's sandbox cannot run it — fair to
     neither, and the skill now says verify_file); dsh's tool-event count
     reads 0 on timeouts (its notification stream, not reality).
+
+- 2026-09-15 (Overhaul 2 — Fable; on AC power throughout, `pmset -g ps`
+  said "AC Power" before every number below; the machine is the M5 Max
+  with 128 GB). The brief was Nick's walkthrough of dsh's Web UI plus
+  the oMLX video; HARNESS.md has the design, CHANGELOG.md what a person
+  sees. Tests: 177 green at the start, 190 at the end.
+  - THE BACKEND (Part 4). Decision (c), the techniques inside Seymour's
+    own engine: `engine/ple_ssd.py` serves Flash-Next's n-gram table from
+    SSD at mlx-vlm's `ShardedEmbedding` seam, launched through
+    `python -m seymour.engine.mlx_vlm_server`. oMLX could not be a
+    dependency: not on PyPI (0.7.0.dev2 or any version), and the
+    installed 0.5.7 app has no qwen4_exp at all.
+    Correctness: rows gathered from the memory-mapped shards equal
+    `mx.dequantize` of the same tensors bit for bit (2 shards, 1,024
+    random rows, max |diff| 0.0), and a model-free test does the same on
+    a synthetic table.
+    The oQ4-MTP conversion Nick downloaded (`Vontra/…-oQ4-MTP`, 105.5
+    GiB, table 29.8 GiB, MTP block 1.52 GiB) LOADS and DECODES through
+    the offload — 8.4 s to load, 74.2 GB active, 32.7–38.1 tok/s — but
+    every output is garbage on upstream mlx-vlm 0.6.17 AND 0.7.1
+    ("Hi" → EOS; the sky question → `21 " Abstract:`), and a control
+    with the table ZEROED is different garbage, so the fault is not the
+    offload. oQ4 itself is standard MLX affine with per-module bits
+    (oMLX's `oq.py`, read; the config's 232 overrides survive mlx-vlm's
+    sanitize; every tensor shape matches its declared bits and group).
+    What differs is the conversion's layout (its MTP keys are
+    `fc_embedding` / `fc_hidden` / hyper-connection mixers, oMLX's own
+    model definition, not mlx-vlm's) — an oMLX-shaped checkpoint. The
+    Hub was checked by API + safetensors header range requests before
+    downloading anything: `mlx-community/Qwen3.8-Flash-Next-4bit` (103.9
+    GiB, same 4-bit g32 table, keys `shards.N`) was downloaded (16 min)
+    and is CORRECT on 0.6.17 with the table on SSD:
+      "Hi" → "Hello! How can I help you today?"; the sky → Rayleigh
+      scattering; "The capital of France is" → " Paris, and the capital
+      of Germany is Berlin."
+    Measured (standalone, no drafter, mlx-vlm 0.6.17, temperature 0):
+
+    | | value |
+    |---|---|
+    | load to ready (files page-cached) | 7.9 s |
+    | active (Metal) memory | 74.1 GB (105.5 GiB on disk − 29.8 table − 1.5 MTP) |
+    | process RSS | 47 GB |
+    | decode, short replies | 33.4 / 35.7 tok/s (cold / warm) |
+    | decode, 194-token code reply | 30.4 tok/s |
+    | prefill, 1,949-token prompt | 1,253 tok/s cold → 1,541 warm; TTFT 1.56 → 1.27 s |
+    | TTFT, 24-token prompt | 3.48 s first call (table pages faulting in), 0.11 s after |
+    | table gather | 16 rows/token; first call 2.46 s (46 % of wall), warm 0.10–0.12 s per request (5–6 %) |
+
+    Against oMLX's published numbers on the same machine (58–67 tok/s at
+    94–98 GB resident, Lightning MTP on): Seymour is at ~55 % of the
+    decode with ~20 GB less resident and no drafter. The gap is the
+    drafter (the checkpoint's 76 native MTP tensors need a qwen4_exp
+    drafter class mlx-vlm does not have — ROADMAP #2) and oMLX's kernels
+    (INT8 prefill, gathered QSA — upstream's court). The dense 27B on
+    mlx-vlm + MTP stays at 27–38 tok/s (this session: 30–31 tok/s in
+    the strip, 77 % cache hit), so Flash-Next without a drafter already
+    matches the 27B's speed at 6B active — and the first run in the app
+    (below) is the comparison the instruments were built for.
+    Never-both is enforced: `activate_model` judges the fit BEFORE
+    stopping the running engine and refuses a load that would not fit
+    even for one sequence at 32k (the worst case at the saved 250k × 4
+    sequences reads "too big" on the card, honestly); one engine at a
+    time stays structural.
+  - THE SESSION MODEL (Parts 1–3, 5, 9–13). Verified in the browser pane
+    (1024 px): mode menu with the six modes and their descriptions;
+    workspace picker with recent roots and a browse dialog; the composer
+    disabled with its reason until a root is chosen; a Standard/Creator
+    run on `~/Documents/seymour-guide` (list_files → read_file → the
+    model's own unasked rewrite caught by the approval card → declined);
+    the strip `1 turn 5 steps · 30.1 tok/s · 41K tok · Cache hit 77%`;
+    Session statistics (LLM 22 s, tools 1.9 s, TTFT 2.5 s, 30 tok/s);
+    Token usage (41,175 total, 9,337 uncached, 31,650 cached, 288 out);
+    the ring (3 %, ~8.2K / 250K: system ~4.2K est., tools ~3.1K,
+    messages ~913); `/help` through the menu (Enter picks, Enter sends,
+    verified with real KeyboardEvents — the pane's synthetic Return never
+    reaches the page, dsh's UI showed the same); 👎 with a note →
+    "learned: When asked to read a file, do not rewrite or overwrite it…"
+    in Memory as a lesson; the Trajectory lanes and rows; the Files
+    panel rooted at the session folder (tree folded by the container
+    query at this width — the Files tab unfolds it). Two layout defects
+    found and fixed: a wide listing in a card forced the log past the
+    column (min-width:0 down the column, cards scroll internally), and
+    the ring's popover opened below the fold (opens upward now).
+  - MEASURED TOKENS OF THE FIXED PARTS on the 27B (creator mode, ~4.2K
+    system prompt estimated + ~3.1K tool definitions of a 250K window):
+    the tool definitions are 43 % of the fixed cost here, dsh's 72 %
+    (~6.8K of ~9.4K) on its side — the argument for Minimal mode holds
+    on both.
+  - PREFIX CACHE ON mlx-vlm 0.7.1 (Flash-Next), diagnosed 2026-09-15 late:
+    the first chat run through the app reported cache hit 0 % on all four
+    rounds (4,076 → 4,395 prompt tokens, all prefilled). Probes against
+    the child (`/v1/chat/completions` + `/v1/cache/stats`): identical
+    ≤ 1k-token prompts hit (570 / 745 / 781 / 1,015 cached, TTFT 2.0 → 0.3
+    s); multi-turn and streaming shapes hit; the seed does not matter;
+    the sampling fields do not matter; every prompt ≥ 1.7k tokens MISSES
+    and `memory_skips` climbs. The model runs the cache in "exact
+    checkpoint" mode (hybrid recurrent state is not block-concatenable),
+    a checkpoint is retained only within `APC_MEMORY_MAX_GB` (8 GB
+    default) after the server's `prefill_reserve_bytes` (26 → 46 GB
+    during a 4k prefill) is counted, and only `APC_EXACT_CACHE_ENTRIES`
+    = 2 are kept. The engine now launches the child with a 16 GB budget
+    (12 GB for other MLX models) and 8 entries; the effect is measured
+    below. The same server behind dsh's Web UI is the likely cause of
+    the 72K-token / 0 % cache-hit session in the brief's screenshot.
+  - QWEN3.8's TOOL-CALL DIALECT: Flash-Next writes
+    `<tool_call><function=NAME><parameter=KEY>value</parameter>…`; the
+    in-band parser refused it four times in a row on the first run (the
+    model then answered "my attempt to open the file didn't go through").
+    `tools.parse_call` accepts the form since this evening (test added);
+    `peek_call` names the function for the live card.
+    Follow-up the same night: with `APC_MEMORY_MAX_GB=16`,
+    `APC_EXACT_CACHE_ENTRIES=8` and `APC_MEMORY_RESERVE_GB=2` set for the
+    child, stores STILL skip on Flash-Next (`exact_stores` 0, `memory_skips`
+    7 after a handshake + a two-round chat; one 118 MB snapshot resident).
+    `_make_room` needs `min(working set − active, psutil available + MLX
+    cache) ≥ reserve + prefill reserve + allocation`; psutil's "available"
+    read ~27 GB, MLX active ~74–80 GB against Metal's working-set limit —
+    which term fails is not visible from outside, and the disk tier still
+    restores ≤ 1k-token prompts (exact_hits 11, disk_hits 10). Left as an
+    open item (ROADMAP): the honest instrument reads "cache hit 0 %" on
+    Flash-Next today, and the TTFT it implies (3.3–3.6 s per round on a
+    4k prompt) is real. The 27B on mlx-vlm reads 77 % because its KV is
+    block-concatenable (no exact checkpoints).
+  - FLASH-NEXT THROUGH THE APP (mlx-vlm 0.7.1, PLE on SSD, the XML dialect
+    and the nudge fixed): "read hello_world.py and tell me what it prints"
+    → read_file → the right answer, 2 steps, 9.0 s wall, TTFT 3.3 / 3.6 s
+    (4,076 / 4,231 prompt tokens, none cached), 37.6 tok/s decode, 77 output
+    tokens; handshake 4 slots concurrent at 3.46× overlap. Same prompt on
+    the 27B + MTP earlier: 30–31 tok/s, TTFT 2.5–3.0 s, 77 % cache hit.

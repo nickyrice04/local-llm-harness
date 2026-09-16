@@ -39,6 +39,17 @@ async def status():
             "slots_total": stats.slots_total if stats else 0,
             "slots_busy": stats.slots_busy if stats else 0,
             "slots": stats.slots if stats else [],
+            # The serving facts a comparison must pin (evals/compare): the
+            # URL a second harness hits, the program serving, the model.
+            "url": getattr(runtime.engine, "url", "") if runtime.engine else "",
+            "name": caps.engine_name if caps else "",
+            "model_id": caps.model_id if caps else "",
+            # The served weights' PATH: an mlx-vlm server requires `model`
+            # to be exactly this (a bare name makes it try to load another
+            # model), so a second harness must send it — parity needs it.
+            "model_path": str(getattr(runtime.engine, "model_path", "") or "") if runtime.engine else "",
+            "ple_offload": bool(caps and caps.ple_offload),
+            "ple_table_gb": caps.ple_table_gb if caps else 0.0,
         },
         "battery": {
             "on_battery": power.on_battery(),

@@ -120,7 +120,10 @@ def test_launch_commands_for_both_servers(tmp_path, monkeypatch):
     engine._server_kind = "mlx-vlm"; engine._drafter = drafter
     engine._ctx = 65536
     cmd = engine._command({"mlx_draft_tokens": 5, "mlx_decode_concurrency": 3})
-    assert cmd[1:4] == ["-m", "mlx_vlm", "server"] and "--draft-kind" in cmd
+    # Since 2026-09-15 the mlx-vlm child runs behind Seymour's own entry
+    # point (engine/mlx_vlm_server.py), which is upstream's server plus
+    # the n-gram SSD offload when the environment asks for it.
+    assert cmd[1:3] == ["-m", "seymour.engine.mlx_vlm_server"] and "--draft-kind" in cmd
     assert cmd[cmd.index("--host") + 1] == "127.0.0.1"          # never 0.0.0.0 (its default)
     assert cmd[cmd.index("--max-num-seqs") + 1] == "3" and engine._total_slots == 3
     assert cmd[cmd.index("--max-kv-size") + 1] == "65536"          # enforced by the server

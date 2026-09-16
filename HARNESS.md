@@ -465,3 +465,217 @@ ships in the same one-registry / one-executor / append-only-log spine.
   cannot run inside the sandbox (exit 0, no output, 0.17 s — measured),
   so `verify_file` runs the harness's verifiers on demand, outside it,
   and the skills call that instead of soffice.
+
+## The second overhaul (2026-09-15): the session model and the backend
+
+Nick's brief came from a walkthrough of dsh's Web UI (v0.1.5-rc.1, ten
+screenshots in `research/overhaul2-images/`): the agent had no way to
+know where a person's project lived, thinking was a tri-state nobody
+liked, the instruments for choosing a model did not exist, and the
+Flash-Next backend was a research note. Everything below keeps the
+spine — one registry, one executor, the append-only Run/RunEvent log,
+the scheduler, the handshake — and ships with tests (190 in all).
+
+### Sessions: mode first, workspace second
+
+A **session** now has a mode, a workspace root, a permission level and
+an effort, chosen in the composer before the first message
+(`seymour/modes.py`, `ChatSession` columns, `routes/chat.py`). dsh's
+rule is adopted whole: the **mode is locked once the model has produced
+anything**, because the tool set is part of the log's meaning — a
+logged call to a tool that "no longer exists" cannot be replayed.
+Switching = a new session (the pickers say so with a lock).
+
+| Mode | Workspace | Tools |
+|---|---|---|
+| Standard | required | files, shell, search, skills, plan, jobs, git, deep research |
+| PTC | required | `run_code` drives the same catalog as a Python SDK (`tools/ptc.py`); no workflow tool |
+| Minimal | required | one persistent `shell`, a one-line system prompt, **no compaction** |
+| Creator | required | Standard + `inspect_runtime` + `write_addon` |
+| Standard Chat | none | web search, fetch, deep research, memory — no filesystem; code goes into the chat |
+| Research | none | search, fetch, `deep_research` |
+
+The **workspace root** travels in a ContextVar (`tools/paths.py`): the
+executor enters it for the run's lifetime, every tool resolves against
+it, a research job started from the run inherits it, and the Files
+panel, the `@` picker and the workspace routes all take the same root.
+Nothing in the tools' code changed — `paths.workspace()` simply answers
+per session. A root must be a real folder, never the home folder, the
+filesystem root or a secrets folder. Modes that need a root refuse to
+start without one (the composer disables itself and says why).
+
+**Permission** is one of three levels — Read, Workspace Write, Full
+Access — enforced in the tool layer, not merely displayed: a tier the
+level does not allow is refused by `tools.execute` (so a `run_code`
+program's nested call or the agent loop's call is refused the same way
+a chat call is), the catalog the model sees omits those tools, and the
+sandbox profile follows the level (`shell.py`: Full Access writes
+anywhere under the home folder except the secret folders, network
+allowed; Workspace Write is the confinement Seymour always had). Full
+Access asks nothing (dsh's `danger-full-access`); Workspace Write asks
+once per run; `write_addon` asks every time at every level because it
+writes outside the workspace.
+
+**Effort** replaced thinking on/off/auto: off · low · medium · xhigh,
+the vocabulary Qwen3.8's template accepts (measured: `high` is a Jinja
+TemplateError; `none` disables). `off` is sent as `enable_thinking:
+false`, which every Qwen template knows; a level rides as
+`reasoning_effort`, which older templates ignore (so on Qwen3.6 every
+level means "on"). The old `thinking` name still resolves as an alias.
+
+**`/` and `@`.** Commands (`routes/chat.py::COMMANDS`, served at
+`/api/commands` so the menu and the router never disagree): `/compact`
+(forces the economy's next prepare to prune and compact regardless of
+pressure), `/goal` and `/clear-goal` (a standing goal restated in the
+changing tail every turn), `/effort`, `/permission`, `/help`, and the
+client's `/new`, `/export`, `/feedback`. Mentions: `@path` and
+`@"a path with spaces"` attach a file's text (bounded) or a folder's
+listing as untrusted context; `@session:<id>` attaches another
+conversation's condensed tail (dsh's session-reference "recall" form).
+The picker shows the keyboard contract on the focused row: Tab enters a
+folder, Left goes up, Enter inserts.
+
+**No agent summons agents.** `task` / `tasks` are no longer registered;
+no mode names them; the person fills the other serving slots.
+
+### The instruments (Parts 6, 7, 12)
+
+`seymour/session_stats.py` is a pure fold over a session's run logs —
+dsh's `session-stats` and `token-meter` re-expressed — and the only
+source of the status strip, the two popovers and the ring:
+
+- **Session statistics**: LLM time (Σ `model_result.seconds`), tool time
+  (Σ `tool_result.seconds`), average TTFT (each round now records its
+  own `ttft_s`), TPS (Σ generated tokens over decode time from first
+  token).
+- **Token usage**: uncached input (what the engine prefilled), cached
+  input (what its prompt cache reused), output; cache hit = cached /
+  (cached + uncached). llama-server reports `cache_n` / `prompt_n` per
+  request; mlx-vlm reports `cached_tokens` with APC on; an engine that
+  reports nothing shows "not measured", never 0 %.
+- **The context breakdown** against the loaded window (`context_per_slot`
+  from the handshake, not a guess): system prompt (tokenizer-counted
+  when the profile could, else 4 chars/token and marked "est."), tool
+  definitions, messages, and what compaction has removed. The honest
+  accounting rule: what is in the prompt *right now* is the last round's
+  `messages_tokens_est`; what was compacted away is the sum of the
+  `context` events' before − after; what the cache is reusing is the
+  cached-input line. Output tokens do not extend the live window one
+  for one — pruning, compaction and cache reuse change what is resident,
+  and the three numbers say which.
+
+Every run header (`run_start`) records mode, permission, effort,
+workspace, model, engine, window, and the system/tool token costs, so a
+cold read of the log reconstructs the tool set and the accounting.
+
+### Feedback → lessons (Part 8)
+
+`seymour/memory/lessons.py`. A rating is a first-class `feedback`
+RunEvent on the run that produced the reply. A down-vote (or any vote
+with a note) is distilled, quietly at Tier 3, into ONE line — "When
+asked to X, do/avoid Y" — stored in the existing Memory store as
+kind="lesson", source="feedback": visible, sourced, deletable, pinnable.
+Bounds: at most 20 lessons (the oldest unpinned is evicted); at most 2
+ride in a prompt, and only when the store's hybrid retrieval judges them
+relevant to the current message; they appear in the changing tail under
+their own heading. No weights change; the prompt cannot balloon (the
+ceiling is two short lines); nothing happens unless the person rates.
+Measured live: a 👎 with the note "do not rewrite files I only asked
+you to read" produced the lesson "When asked to read a file, do not
+rewrite or overwrite it, even if the content is identical; only perform
+the requested read operation."
+
+### Add-ons and revert (Part 13)
+
+`seymour/addons.py`, Ubuntu not Arch: an add-on is one folder under
+`~/.seymour/addons/<name>/` (skills/, mcp.json, preset.json, addon.json,
+README.md), discovered by the skills scanner and the MCP config loader;
+deleting the folder is the uninstall. There is no plugin kernel and no
+way for an add-on to replace a built-in. The safety barrier: every
+add-on write (the Creator tool, Settings) takes a **snapshot** first —
+a JSON file under `~/.seymour/snapshots/` with the add-on files and the
+inference / engine / skills / MCP settings — and `python -m
+seymour.revert --list | --to <id> | --base` (or Settings → Add-ons)
+restores one, or base Seymour. A revert snapshots the current state
+first, so it is itself undoable. Why this shape: the things a Creator
+experiment can change are small and textual, so a snapshot is cheap and
+exact; the workspace's files belong to the person and git, not to
+Seymour's snapshots.
+
+### The backend decision (Part 4)
+
+**Chosen: (c), a staged mix, with the techniques inside Seymour's own
+engine.** oMLX cannot be a dependency: its 0.7 builds are not on PyPI,
+and the installed 0.5.7 app predates the qwen4_exp architecture
+entirely (no model code, no patches to port). So:
+
+1. **The n-gram table on SSD — mandatory, implemented.**
+   `engine/ple_ssd.py` replaces mlx-vlm's `ShardedEmbedding` at
+   construction time (its `__init__` is the seam upstream leaves open;
+   the call site `embeddings = self.ngram_embedding(ngram_ids)` is
+   untouched) with an object that holds NO parameters: the 384 shard
+   tensors stay in the safetensors files, memory-mapped by numpy, and a
+   call gathers only the rows the tokens hash to (16 per token) and
+   dequantizes them on the GPU with `mx.dequantize` at the checkpoint's
+   own bits and group. The loader patch drops the shard tensors (and the
+   native MTP block, which upstream's sanitize otherwise rejects) as each
+   file is read, so they are never materialized. The child runs behind
+   `python -m seymour.engine.mlx_vlm_server`, which installs the patch
+   from `SEYMOUR_PLE_SSD_PATH` and is otherwise exactly upstream's
+   server; a different upstream that moves the seam makes `install()`
+   refuse loudly instead of silently loading 30 GB. Verified bit-exact
+   against `mx.dequantize` of the checkpoint's own tensors (two shards,
+   1,024 rows, max difference 0), and by a model-free test on a
+   synthetic two-shard table. Both shard namings are handled (`shard_N`
+   from oMLX/Vontra conversions, `shards.N` from mlx-community's).
+2. **Never both at once, never one that cannot fit.** One engine at a
+   time was already structural (activate stops the old engine before
+   starting the new); the registry now judges the fit BEFORE stopping
+   anything and refuses a load that would not fit even for one sequence
+   at a 32k context. The fit for a Flash-Next-class checkpoint counts the
+   resident weights (checkpoint minus the table minus the MTP block),
+   which is what actually loads; the card shows the worst case at the
+   saved settings as advice.
+3. **MoE experts stay resident** — the per-token weights; the table is
+   the lookup table. No expert offload exists and none will.
+4. **The rest of oMLX's feature set** is adapted where upstream mlx-vlm
+   already provides it (continuous batching, MTP drafting with a
+   drafter, APC prefix caching) and left on the roadmap where it does
+   not (a qwen4_exp native-MTP drafter split from the checkpoint's own
+   76 tensors — mlx-vlm's `split_mtp` framework has no splitter for the
+   type yet; INT8-activation prefill; gathered QSA). The handshake
+   records `ple_offload` and the table's size, and the status route
+   names the engine's URL so a comparison can pin it.
+5. **The measured state, honestly:** the oQ4 checkpoint loads in 8 s at
+   74 GB active memory (105.5 GiB on disk) and decodes at 33–38 tok/s
+   with no drafter — but its output is garbage on upstream mlx-vlm 0.6.17
+   AND 0.7.1, with or without the table (a zeroed table changes the
+   garbage, not the outcome), so the fault is upstream's qwen4_exp
+   forward with this conversion, not the offload. NOTES.md carries the
+   numbers, the controls and the next step.
+
+### Evaluation parity (Part 4.6)
+
+`evals/compare/run.py` no longer takes the dsh endpoint on faith: it
+reads Seymour's engine URL, program and model from `/api/status` and
+points dsh's SDK at exactly that server; the effort is one value for
+both sides; every result row records the backend facts and a parity
+flag, and a row that hit a different backend is marked UNUSABLE and
+excluded from the means. A run that cannot prove parity (no engine URL)
+refuses to start.
+
+**Addendum, the same night.** Two facts changed the backend after the
+section above was written. (1) The oQ4 conversion is broken on upstream;
+the mlx-community 4-bit conversion is correct through the same offload
+(NOTES.md has the controls) — so the loop model for Flash-Next is
+`Models/Qwen3.8-Flash-Next-4bit`. (2) mlx-vlm 0.6.17 cannot BATCH this
+architecture (no batched sparse-attention cache), so the handshake's
+overlap probe crashed the load; the handshake now degrades to serial
+when the probe raises, the engine serves one sequence for this model on
+an mlx-vlm without `BatchQSAKVCache`, and the venv was upgraded to
+mlx-vlm 0.7.1, which batches it (4 slots, 3.5× measured overlap through
+Seymour). The child also runs with a sized prefix cache
+(`APC_MEMORY_MAX_GB`, `APC_EXACT_CACHE_ENTRIES`, `APC_MEMORY_RESERVE_GB`);
+retention on Flash-Next is still an open item (NOTES.md, ROADMAP #9).
+Flash-Next writes Qwen3.8's XML tool-call dialect, which the in-band
+parser now accepts.

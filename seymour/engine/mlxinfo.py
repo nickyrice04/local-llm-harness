@@ -50,11 +50,30 @@ class MlxInfo:
     converted_by: str               # "mlx-vlm" / "mlx-lm" / "" (from README)
     weight_bytes: int               # from the safetensors index, else disk
     warnings: tuple[str, ...] = field(default_factory=tuple)
+    # ---- Flash-Next-class facts (2026-09-15) ---------------------------------
+    # A hashed n-gram (PLE) table the engine serves from SSD instead of
+    # loading (engine/ple_ssd.py): ALWAYS offloaded when present.
+    ngram_table_bytes: int = 0
+    # A native MTP draft block inside the checkpoint (left on disk; a
+    # drafter built from it is a separate artifact).
+    native_mtp_bytes: int = 0
+    active_params_b: float = 0.0    # MoE: active parameters, for display
 
     @property
     def kv_bytes_per_token(self) -> int:
         """Growing cache cost per token: K and V for every KV-keeping layer."""
         return 2 * self.kv_layers * self.num_kv_heads * self.head_dim * _KV_BYTES_PER_ELEMENT
+
+    @property
+    def ple_offload(self) -> bool:
+        """Does this checkpoint carry an n-gram table the engine offloads?"""
+        return self.ngram_table_bytes > 0
+
+    @property
+    def resident_weight_bytes(self) -> int:
+        """What the weights actually occupy once loaded: the checkpoint
+        minus what stays on disk (the table, the native MTP block)."""
+        return max(self.weight_bytes - self.ngram_table_bytes - self.native_mtp_bytes, 0)
 
     @property
     def display_name(self) -> str:
@@ -97,7 +116,14 @@ def parse_config(config: dict) -> dict:
     if not (num_layers and num_kv_heads and head_dim):
         warnings.append("KV size unknown: config lacks layer/head fields")
     max_context = int(text.get("max_position_embeddings") or config.get("max_position_embeddings") or 0)
+    # MoE: experts × per-token experts says how much is ACTIVE; the
+    # active count is what decode bandwidth pays for (display only).
+    experts = int(text.get("num_experts") or 0)
+    per_token = int(text.get("num_experts_per_tok") or 0)
     return {
+        "has_ngram_table": bool(text.get("ple_layer_ids")) and "qwen4" in model_type,
+        "native_mtp": bool(text.get("mtp")) or bool(text.get("mtp_num_hidden_layers")),
+        "moe": experts > 0, "experts": experts, "experts_per_token": per_token,
         "model_type": model_type, "text_model_type": text_type, "is_drafter": is_drafter,
         "draft_block_size": block_size, "quant_bits": quant_bits, "quant_mode": quant_mode,
         "num_layers": num_layers, "kv_layers": kv_layers, "num_kv_heads": num_kv_heads,
@@ -142,6 +168,14 @@ def read_info(path: Path) -> MlxInfo:
                 converted_by = "mlx-lm"
         except OSError:
             pass
+    offloaded = {"ngram": 0, "mtp": 0}
+    if facts["has_ngram_table"] or facts["native_mtp"]:
+        from seymour.engine import ple_ssd
+        offloaded = ple_ssd.offloaded_bytes(path)
+        if facts["has_ngram_table"] and offloaded["ngram"]:
+            warnings.append(f"n-gram table {offloaded['ngram'] / 1024 ** 3:.1f} GB served from SSD, never loaded")
+        if offloaded["mtp"]:
+            warnings.append("native MTP block present (stays on disk; no drafter yet)")
     return MlxInfo(
         path=path, model_type=facts["model_type"], text_model_type=facts["text_model_type"],
         is_drafter=facts["is_drafter"], draft_block_size=facts["draft_block_size"],
@@ -150,6 +184,8 @@ def read_info(path: Path) -> MlxInfo:
         num_kv_heads=facts["num_kv_heads"], head_dim=facts["head_dim"],
         max_context=facts["max_context"], has_vision=facts["has_vision"],
         converted_by=converted_by, weight_bytes=weight_bytes, warnings=tuple(warnings),
+        ngram_table_bytes=offloaded["ngram"] if facts["has_ngram_table"] else 0,
+        native_mtp_bytes=offloaded["mtp"],
     )
 
 

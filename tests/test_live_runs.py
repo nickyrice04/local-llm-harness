@@ -93,7 +93,7 @@ async def test_a_second_run_on_a_busy_session_is_refused_by_the_route(monkeypatc
     monkeypatch.setattr(runtime, "caps", caps)
     sid = str(uuid.uuid4())
     with SessionLocal() as db:
-        db.add(ChatSession(id=sid, title="t")); db.commit()
+        db.add(ChatSession(id=sid, title="t", mode="chat")); db.commit()   # Standard Chat: no workspace needed
     gate = asyncio.Event()
 
     async def held():

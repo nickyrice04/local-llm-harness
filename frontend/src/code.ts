@@ -32,6 +32,7 @@ import { EditorView, drawSelection, highlightActiveLine, highlightActiveLineGutt
 
 import { get, post } from "./api";
 import { on } from "./bus";
+import * as session from "./session";
 import { openDocument } from "./docviewer";
 import { el, mount } from "./dom";
 import { icon } from "./icons";
@@ -165,9 +166,29 @@ function baseExtensions(): Extension[] {
 
 // ---- data ------------------------------------------------------------------
 
+/** The session's workspace root as a query fragment (2026-09-15: the
+ *  panel follows the SESSION's root, never a built-in project). */
+function rootQuery(prefix: "?" | "&"): string {
+  const root = session.currentWorkspace();
+  return root ? `${prefix}root=${encodeURIComponent(root)}` : "";
+}
+let shownRoot = "";
+
+/** The root changed (another session opened): drop what belonged to the
+ *  old one and reload. Open tabs are closed — they were files of a
+ *  different folder. */
+function followRoot(): void {
+  const root = session.currentWorkspace();
+  if (root === shownRoot) return;
+  shownRoot = root;
+  files = []; open.splice(0); active = null; previewPath = null; diffs.splice(0); live = null;
+  if (!session.hasWorkspace()) { if (visible) show(false); renderTree(); renderTabs(); renderEditor(); renderSide(); return; }
+  if (visible) { void loadTree(); renderTabs(); renderEditor(); renderSide(); }
+}
+
 async function loadTree(): Promise<void> {
   try {
-    const body = await get<{ files: TreeFile[] }>("/api/workspace/tree");
+    const body = await get<{ files: TreeFile[] }>(`/api/workspace/tree${rootQuery("?")}`);
     files = body.files;
   } catch { files = []; }
   renderTree();
@@ -177,7 +198,7 @@ export async function openFile(path: string): Promise<void> {
   let file = open.find((f) => f.path === path);
   if (!file) {
     try {
-      const body = await get<{ content: string; tag: string }>(`/api/workspace/read?path=${encodeURIComponent(path)}`);
+      const body = await get<{ content: string; tag: string }>(`/api/workspace/read?path=${encodeURIComponent(path)}${rootQuery("&")}`);
       file = { path, name: path.split("/").pop() ?? path, tag: body.tag, saved: body.content, dirty: false,
                state: EditorState.create({ doc: body.content, extensions: [...baseExtensions(), langConf.of(langFor(path)), readOnlyConf.of([])] }) };
       beforeByPath.set(path, body.content);
@@ -199,7 +220,7 @@ async function save(): Promise<void> {
   const content = view.state.doc.toString();
   try {
     const body = await post<{ tag: string }>("/api/workspace/write",
-      { path: file.path, content, expected_tag: file.tag });
+      { path: file.path, content, expected_tag: file.tag, root: session.currentWorkspace() || null });
     file.saved = content; file.tag = body.tag; file.dirty = false;
     beforeByPath.set(file.path, content);
     note(`saved ${file.path} #${body.tag}`);
@@ -221,7 +242,7 @@ async function reloadFromDisk(path: string, tag: string | null): Promise<void> {
   const file = open.find((f) => f.path === path);
   if (!file) return;
   try {
-    const body = await get<{ content: string; tag: string }>(`/api/workspace/read?path=${encodeURIComponent(path)}`);
+    const body = await get<{ content: string; tag: string }>(`/api/workspace/read?path=${encodeURIComponent(path)}${rootQuery("&")}`);
     const before = file.saved;
     if (before !== body.content) diffs.unshift({ tool: "seymour", path, before, after: body.content, tag: body.tag });
     if (!file.dirty) {
@@ -284,7 +305,15 @@ function renderTree(): void {
 function renderTabs(): void {
   if (!tabsEl) return;
   const current = open.find((f) => f.path === active);
+  const rootName = session.currentWorkspace().split("/").filter(Boolean).pop() ?? "workspace";
+  const rootEl = root?.querySelector(".code-root");
   mount(tabsEl,
+    // The Files tab: the browser of the session's workspace, first in the
+    // row (dsh's shape). It also un-folds the tree in a narrow pane.
+    el("button", { className: `code-tab files-tab${rootEl?.classList.contains("force-tree") ? " active" : ""}`,
+                   title: session.currentWorkspace() || "the default workspace",
+                   onclick: () => { layout.treeHidden = false; saveLayout(); applyTree(); rootEl?.classList.toggle("force-tree"); renderTabs(); } },
+       `▤ ${rootName}`),
     el("button.code-tree-show", { hidden: !layout.treeHidden, title: "show the workspace tree",
                                   onclick: () => { layout.treeHidden = false; saveLayout(); applyTree(); } }, "»"),
     ...open.map((f) => el("button", {
@@ -347,12 +376,12 @@ function renderSide(): void {
     // confinement — and measured in the desktop app's browser pane, a
     // frame carrying the attribute as well is blocked outright.
     const frame = el("iframe.code-preview") as HTMLIFrameElement;
-    frame.src = `/api/workspace/file?path=${encodeURIComponent(previewPath)}&v=${Date.now()}`;
+    frame.src = `/api/workspace/file?path=${encodeURIComponent(previewPath)}&v=${Date.now()}${rootQuery("&")}`;
     const p = previewPath;
     mount(sideEl,
       el("div.row", {}, el("span.grow.muted", {}, p),
          el("button", { onclick: () => renderSide() }, "reload"),
-         el("button", { onclick: () => openDocument({ title: p, fileUrl: `/api/workspace/file?path=${encodeURIComponent(p)}`, meta: "runs sandboxed" }) }, "open full"),
+         el("button", { onclick: () => openDocument({ title: p, fileUrl: `/api/workspace/file?path=${encodeURIComponent(p)}${rootQuery("&")}`, meta: "runs sandboxed" }) }, "open full"),
          el("button", { onclick: () => void checkPage(p), title: "run check_page on this file" }, "check")),
       frame);
   } else if (side === "output") {
@@ -363,7 +392,7 @@ function renderSide(): void {
       input.value = "";
       outputLog.unshift({ command, result: "running…" }); renderSide();
       try {
-        const body = await post<{ result: string }>("/api/workspace/run", { command });
+        const body = await post<{ result: string }>("/api/workspace/run", { command, root: session.currentWorkspace() || null });
         outputLog[0] = { command, result: body.result };
       } catch (error: any) { outputLog[0] = { command, result: error?.message ?? "failed" }; }
       renderSide();
@@ -423,7 +452,7 @@ function unifiedDiff(a: string, b: string): string[] {
 async function checkPage(path: string): Promise<void> {
   outputLog.unshift({ command: `check_page ${path}`, result: "checking in this tab…" }); side = "output"; renderSide();
   try {
-    const body = await post<{ result: string }>("/api/workspace/run-tool", { tool: "check_page", args: { path } });
+    const body = await post<{ result: string }>("/api/workspace/run-tool", { tool: "check_page", args: { path }, root: session.currentWorkspace() || null });
     outputLog[0] = { command: `check_page ${path}`, result: body.result };
   } catch (error: any) { outputLog[0] = { command: `check_page ${path}`, result: error?.message ?? "failed" }; }
   renderSide();
@@ -439,6 +468,7 @@ export function show(on_: boolean): void {
   root.hidden = !visible;
   document.getElementById("main")?.classList.toggle("with-code", visible);
   document.querySelector<HTMLButtonElement>('.nav-btn[data-view="code"]')?.classList.toggle("active", visible);
+  if (visible && !session.hasWorkspace()) { visible = false; root.hidden = true; document.getElementById("main")?.classList.remove("with-code"); }
   if (visible && !files.length) void loadTree();
   if (visible) renderEditor();
   applyLayout();
@@ -470,6 +500,7 @@ export function initCodePane(container: HTMLElement): void {
   applyLayout();
   renderTree(); renderTabs(); renderEditor(); renderSide();
   show(false);
+  session.onSession(followRoot);
 
   // Follow the runs: the executor publishes these for this pane.
   on("run", (e) => {
@@ -501,7 +532,7 @@ export function initCodePane(container: HTMLElement): void {
 
 async function recordDiffFor(path: string, tool: string, tag: string | null): Promise<void> {
   try {
-    const body = await get<{ content: string; tag: string }>(`/api/workspace/read?path=${encodeURIComponent(path)}`);
+    const body = await get<{ content: string; tag: string }>(`/api/workspace/read?path=${encodeURIComponent(path)}${rootQuery("&")}`);
     const before = beforeByPath.get(path) ?? "";
     diffs.unshift({ tool, path, before, after: body.content, tag: tag ?? body.tag });
     beforeByPath.set(path, body.content);

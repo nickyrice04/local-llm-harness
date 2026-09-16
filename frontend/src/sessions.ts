@@ -46,7 +46,7 @@ export function initSessionsRail(container: HTMLElement): void {
 export async function refreshSessions(): Promise<void> {
   if (!box) return;
   const sessions = await get<{
-    id: string; title: string; kind: string; active: boolean;
+    id: string; title: string; kind: string; active: boolean; mode?: string; workspace?: string;
   }[]>("/api/sessions");
   const current = currentSessionId();
 
@@ -65,7 +65,8 @@ export async function refreshSessions(): Promise<void> {
     });
     // [title] — ellipsized; when nothing is running it simply gets more
     // of the row (the cycle's spot only exists while it's true).
-    item.append(el("span.sess-title", { title: s.title }, s.title));
+    const folder = (s.workspace ?? "").split("/").filter(Boolean).pop();
+    item.append(el("span.sess-title", { title: `${s.title}\n${s.mode ?? "standard"} mode${folder ? " · " + folder : ""}` }, s.title));
     // • [kind symbol] — the same pixel icon as the matching tab.
     item.append(el("span.sess-sep", {}, "•"));
     const kindIcon = icon(

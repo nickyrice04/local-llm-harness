@@ -61,6 +61,17 @@ logger = logging.getLogger(__name__)
 LOAD_TIMEOUT_S = 900.0
 
 
+def _batched_qsa_available() -> bool:
+    """Does the installed mlx-vlm batch qwen4_exp's sparse attention? The
+    fact is read from the package (a class name), not from a version
+    table, so a backport or a fork counts."""
+    try:
+        from mlx_vlm.models.qwen4_exp import language as lang
+        return hasattr(lang, "BatchQSAKVCache")
+    except Exception:
+        return False
+
+
 class MlxEngine(EngineAdapter):
     """A running mlx-lm / mlx-vlm server, owned by this process."""
 
@@ -75,6 +86,11 @@ class MlxEngine(EngineAdapter):
         self._server_kind = "mlx-lm"
         self._drafter: Optional[Path] = None
         self._mtp_requested = False
+        # Flash-Next-class: the n-gram table is served from SSD by the
+        # patched child (engine/ple_ssd.py). Decided from the checkpoint's
+        # own config at start(); reported in props() for the handshake.
+        self._ple_offload = False
+        self._ple_table_bytes = 0
         # What the launch flags promise; the handshake measures the truth.
         self._total_slots = 1
         self._ctx = settings.ctx_size
@@ -113,6 +129,12 @@ class MlxEngine(EngineAdapter):
         call for someone working alone who wants the fastest single reply
         — turning the MTP setting ON (with a drafter present) asks for it.
         """
+        # A checkpoint with an n-gram table (Flash-Next) has exactly one
+        # home: the mlx-vlm child launched through Seymour's own entry
+        # point, where ple_ssd.py keeps the table on disk. The setting
+        # cannot override that — loading the table would not fit.
+        if self._ple_offload:
+            return "mlx-vlm"
         if chosen.get("mlx_server") in ("mlx-lm", "mlx-vlm"):
             return chosen["mlx_server"]
         return "mlx-vlm" if (self._drafter and chosen.get("mtp") == "auto") else "mlx-lm"
@@ -122,12 +144,23 @@ class MlxEngine(EngineAdapter):
         python = sys.executable
         host, port = settings.llama_host, str(settings.mlx_port)
         decode = int(chosen.get("mlx_decode_concurrency") or settings.mlx_decode_concurrency)
+        if self._ple_offload and not _batched_qsa_available():
+            # Measured 2026-09-15: mlx-vlm 0.6.17 cannot batch qwen4_exp
+            # sequences (its sparse-attention cache has no batched form;
+            # 0.7.1 adds BatchQSAKVCache). One sequence, said plainly.
+            logger.warning("this mlx-vlm cannot batch %s — serving ONE sequence (serial mode); "
+                           "mlx-vlm >= 0.7.1 batches it", self._model_path.name)
+            decode = 1
         if self._server_kind == "mlx-vlm":
             # --host: mlx-vlm defaults to 0.0.0.0 — loopback must be
             # explicit. --max-num-seqs caps the batched pending set (its
             # default is unbounded). --max-kv-size is ENFORCED by the
             # server (PromptTooLongError), so the context cap is real.
-            cmd = [python, "-m", "mlx_vlm", "server", "--model", str(self._model_path),
+            # The child is upstream's server behind Seymour's entry point
+            # (engine/mlx_vlm_server.py), which installs the n-gram SSD
+            # offload when the environment asks for it and is otherwise
+            # exactly `python -m mlx_vlm server`.
+            cmd = [python, "-m", "seymour.engine.mlx_vlm_server", "--model", str(self._model_path),
                    "--host", host, "--port", port,
                    "--max-num-seqs", str(decode),
                    "--max-kv-size", str(self._ctx),
@@ -197,6 +230,8 @@ class MlxEngine(EngineAdapter):
         if info.is_drafter:
             raise ValueError(f"{self._model_path.name} is an MTP drafter, not a model — "
                              f"load its base model; the drafter is used automatically.")
+        self._ple_offload = info.ple_offload
+        self._ple_table_bytes = info.ngram_table_bytes
         from seymour.models_manager.registry import engine_settings
         chosen = engine_settings()
         self._ctx = min(int(chosen["ctx_size"]), info.max_context or int(chosen["ctx_size"]))
@@ -214,10 +249,36 @@ class MlxEngine(EngineAdapter):
         self._log_file = open(log_dir / "mlx-server.log", "ab")
         env = dict(os.environ)
         env.setdefault("HF_HUB_OFFLINE", "1")        # never phone home for a local dir
+        # The child must import seymour (its entry point): the repo root.
+        env["PYTHONPATH"] = str(Path(__file__).resolve().parents[2]) + os.pathsep + env.get("PYTHONPATH", "")
+        if self._ple_offload:
+            # THE rule for this architecture: the table stays on disk.
+            from seymour.engine import ple_ssd
+            env[ple_ssd.ENV_PATH] = str(self._model_path)
         if self._server_kind == "mlx-vlm":
             # Automatic prefix caching has no CLI flag; ask for it and let
             # probe 3 say whether it works on this hybrid model.
             env.setdefault("APC_ENABLED", "1")
+            # Measured 2026-09-15 (mlx-vlm 0.7.1, Flash-Next): a hybrid
+            # model reuses prefixes as whole-prompt "exact" checkpoints,
+            # and a checkpoint is only RETAINED when it fits the cache's
+            # in-memory budget — 8 GB by default, which every ≥ 1.7k-token
+            # prompt exceeded once the server's prefill reserve was
+            # counted (`memory_skips` climbed, cache hit 0 % on every chat
+            # round; the same server behind dsh showed 0 % on a 72K-token
+            # session). Two knobs, sized to this machine's headroom: the
+            # budget, and how many checkpoints are kept (two is not enough
+            # for four slots serving different conversations).
+            env.setdefault("APC_MEMORY_MAX_GB", "16" if self._ple_offload else "12")
+            env.setdefault("APC_EXACT_CACHE_ENTRIES", "8")
+            env.setdefault("APC_CHECKPOINT_ENTRIES", "8")
+            # …and the reserve the store must leave free: the automatic
+            # value is a tenth of the working set (~10 GB here), measured
+            # against macOS "free" pages — which the page cache holding
+            # the model files keeps small — so stores were skipped even at
+            # a 16 GB budget (`memory_skips` 11 of 12). 2 GB is plenty:
+            # the allocator's own cache is released before a store.
+            env.setdefault("APC_MEMORY_RESERVE_GB", "2")
         # Its own process group, so stop() can take the whole tree down.
         # Under the child guard (engine/guard.py): if this process dies
         # without running stop() — killed hard, crashed — the guard takes
@@ -290,6 +351,12 @@ class MlxEngine(EngineAdapter):
         return self._external
 
     @property
+    def url(self) -> str:
+        """The OpenAI-compatible base URL this engine serves — what a
+        second harness must be pointed at for a fair comparison."""
+        return settings.mlx_url
+
+    @property
     def model_name(self) -> str:
         """The checkpoint folder's name (what the Models tab shows)."""
         return self._model_path.name
@@ -312,6 +379,8 @@ class MlxEngine(EngineAdapter):
         except ImportError:
             pass
         extra = " + MTP drafter" if self._drafter else ""
+        if self._ple_offload:
+            extra += " · n-gram table on SSD"
         return f"{self._server_kind} {version}{extra}".strip()
 
     async def stop(self) -> None:
@@ -346,6 +415,9 @@ class MlxEngine(EngineAdapter):
             "model_path": str(self._model_path),
             "chat_template_caps": {"supports_tools": True},
             "modalities": {"vision": False},   # text-only serving until measured otherwise
+            # The offload facts the handshake records (engine/ple_ssd.py).
+            "ple_ssd": {"active": self._ple_offload,
+                        "table_gb": round(self._ple_table_bytes / 1024 ** 3, 2)},
         }
 
     async def slots(self) -> list[dict]:

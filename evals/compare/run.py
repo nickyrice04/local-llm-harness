@@ -52,11 +52,17 @@ from tasks import TASKS, Task  # noqa: E402
 # The app under test (SEYMOUR_BASE overrides; 8765 is the dev/setup port,
 # 8000 the launch.json "seymour" config that loads the active model).
 BASE = os.environ.get("SEYMOUR_BASE", "http://127.0.0.1:8765")
-ENGINE = "http://127.0.0.1:8080"      # llama-server (the eval's default engine)
-# Where dsh's SDK sends its OpenAI-compatible calls. Both of Seymour's
-# engines speak that API: llama-server on 8080, the MLX server on 8082
-# (--dsh-base-url picks; the app's /api/status names the engine).
-DSH_BASE_URL = "http://127.0.0.1:8080/v1"
+# PARITY (2026-09-15, Nick's rule): a comparison counts only when both
+# harnesses hit the SAME backend — one server process, one model, one
+# sampling/thinking configuration. The runner therefore reads the engine
+# Seymour is actually using from /api/status (url, program, model) and
+# points dsh at THAT; --dsh-base-url still exists for a deliberate
+# experiment, but a row whose backend differs is marked UNUSABLE and its
+# scores are not summarized. Every row records the backend facts.
+ENGINE = "http://127.0.0.1:8080"      # replaced at run time by Seymour's engine url
+DSH_BASE_URL = ""                     # "" = Seymour's engine (parity); set to deviate
+BACKEND: dict = {}                    # the pinned facts, filled in main()
+EFFORT = os.environ.get("COMPARE_EFFORT", "medium")   # the effort BOTH sides run at
 WORKSPACE = Path.home() / ".seymour" / "workspace"
 REPO = Path(__file__).resolve().parents[2]
 RESULTS = REPO / "evals" / "results"
@@ -204,7 +210,11 @@ async def run_seymour(task: Task, model_id: str) -> dict:
     started = time.monotonic()
     status, final, run_id, session_id = "timeout", "", "", ""
     async with httpx.AsyncClient(base_url=BASE, timeout=httpx.Timeout(60, read=task.timeout_s + 60)) as c:
-        body = {"message": task.prompt, "mode": "chat", "inference": {"thinking": "on"}}
+        # A Standard-mode session on Seymour's own workspace folder, at
+        # Full Access (unattended, as dsh's danger-full-access), with the
+        # comparison's effort — the same thinking setting dsh's side gets.
+        body = {"message": task.prompt, "mode": "standard", "workspace": str(WORKSPACE),
+                "permission": "full", "effort": EFFORT}
         try:
             async with c.stream("POST", "/api/chat", json=body) as response:
                 buffer = ""
@@ -255,12 +265,18 @@ async def run_seymour(task: Task, model_id: str) -> dict:
     rendered = await asyncio.to_thread(render_for_judge, task, WORKSPACE, dest)
     clean_task_files(task, WORKSPACE)
     remove_new_files(WORKSPACE, pristine)
+    run_stats = trace.get("stats") or {}
     return {"harness": "seymour", "task": task.id, "category": task.category,
             "status": status, "seconds": seconds, "score": round(value, 3),
             "tool_calls": tool_calls, "checks": rows, "artifacts": kept, "runtime": runtime,
             "final": (final or "")[:400], "run_id": run_id, "session_id": session_id,
             "peak_prompt_tokens": context.get("peak_tokens"), "compactions": compactions,
-            "spills": context.get("spills"), "prunes": context.get("prunes"), "render": rendered}
+            "spills": context.get("spills"), "prunes": context.get("prunes"), "render": rendered,
+            # The instruments (Part 7): from the run's own log, never estimated here.
+            "ttft_s": run_stats.get("ttft_s"), "tokens_prompt": run_stats.get("tokens_prompt"),
+            "tokens_cached": run_stats.get("tokens_cached"), "tokens_generated": run_stats.get("tokens_generated"),
+            "cache_hit_mean": run_stats.get("cache_hit_mean"),
+            "backend": {**BACKEND, "base_url": BACKEND.get("url", ""), "effort": EFFORT, "parity": True, "usable": True}}
 
 
 # ------------------------------------------------------------- dsh
@@ -276,11 +292,13 @@ def run_dsh(task: Task, model_id: str) -> dict:
     # The SDK runner (evals/compare/dsh_agent.py) runs with the dsh venv's
     # interpreter; the agent's own shell gets Seymour's venv first on PATH
     # so `python` there has openpyxl / python-pptx too — parity of tools.
+    base_url = DSH_BASE_URL or f"{ENGINE}/v1"
+    parity = base_url.rstrip("/") == f"{ENGINE}/v1".rstrip("/")
     cmd = [str(DSH_VENV / "bin" / "python"),
            str(Path(__file__).with_name("dsh_agent.py")),
-           "--workspace", str(workspace), "--model", model_id,
-           "--base-url", DSH_BASE_URL,
-           "--base-url", f"{ENGINE}/v1", "--session-id", f"cmp-{task.id}",
+           "--workspace", str(workspace), "--model", BACKEND.get("model_for_dsh") or model_id,
+           "--base-url", base_url, "--session-id", f"cmp-{task.id}",
+           "--effort", EFFORT,
            "--timeout", str(task.timeout_s), "--dsh-home", str(root / "dsh-home"),
            "--path", str(Path(sys.executable).parent) + os.pathsep + os.environ.get("PATH", ""),
            task.prompt]
@@ -305,7 +323,9 @@ def run_dsh(task: Task, model_id: str) -> dict:
     return {"harness": "dsh", "task": task.id, "category": task.category,
             "status": status, "seconds": seconds, "score": round(value, 3),
             "tool_calls": calls, "checks": rows, "artifacts": kept, "runtime": runtime, "final": final[:400],
-            "render": rendered}
+            "render": rendered,
+            # dsh's side pins the same facts; a deviating base url makes the row unusable.
+            "backend": {**BACKEND, "base_url": base_url, "effort": EFFORT, "parity": parity, "usable": parity}}
 
 
 # ------------------------------------------------------------- report
@@ -331,10 +351,13 @@ def report(records: list[dict], model_id: str, path: Path) -> str:
     harnesses = sorted({r["harness"] for r in records})
     judged = _judge_scores()
     # The judge's column is SEPARATE from the machine score — never averaged in.
+    unusable = [r for r in records if not (r.get("backend") or {}).get("usable", True)]
     lines = [f"# Harness comparison — {LABEL} — {date.today()}", "",
-             f"Model: `{model_id}` on {ENGINE_NAME} (thinking on for both). "
+             f"Model: `{model_id}` on {ENGINE_NAME} at {BACKEND.get('url', '?')} — ONE server process for both "
+             f"harnesses, effort {EFFORT} for both (parity, 2026-09-15). "
              f"Score = fraction of programmatic checks passed (task set v2, 2026-09-11). "
-             f"Judge = the blind vision subagent's 1–10 (evals/judge), shown separately.", "",
+             f"Judge = the blind vision subagent's 1–10 (evals/judge), shown separately."
+             + (f" **{len(unusable)} row(s) hit a different backend and are marked unusable.**" if unusable else ""), "",
              "| task | category | " + " | ".join(f"{h} score" for h in harnesses)
              + " | " + " | ".join(f"{h} judge" for h in harnesses)
              + " | " + " | ".join(f"{h} time" for h in harnesses)
@@ -351,14 +374,16 @@ def report(records: list[dict], model_id: str, path: Path) -> str:
                 elif r is None:
                     cells.append("—")
                 elif kind == "score":
-                    cells.append(f"{r['score']:.2f}" + ("" if r["status"] == "done" else f" ({r['status']})"))
+                    usable = (r.get("backend") or {}).get("usable", True)
+                    cells.append((f"{r['score']:.2f}" + ("" if r["status"] == "done" else f" ({r['status']})"))
+                                 + ("" if usable else " UNUSABLE"))
                 elif kind == "seconds":
                     cells.append(f"{r['seconds']}s")
                 else:
                     cells.append(str(r["tool_calls"]))
         lines.append("| " + " | ".join(cells) + " |")
     for h in harnesses:
-        rows = [r for r in records if r["harness"] == h]
+        rows = [r for r in records if r["harness"] == h and (r.get("backend") or {}).get("usable", True)]
         if rows:
             lines.append(f"\n**{h} mean score: {sum(r['score'] for r in rows) / len(rows):.2f}** "
                          f"over {len(rows)} tasks, {sum(r['seconds'] for r in rows):.0f}s total.")
@@ -369,6 +394,14 @@ def report(records: list[dict], model_id: str, path: Path) -> str:
             lines.append(f"- {'✅' if c['ok'] else '❌'} {c['name']} — {c['detail']}")
         if r.get("runtime"):
             lines.append(f"- runtime (headless load): {r['runtime']}")
+        b = r.get("backend") or {}
+        if b:
+            lines.append(f"- backend: {b.get('name', '?')} · {b.get('model_id', '?')} · {b.get('base_url', '?')} · effort {b.get('effort')}"
+                         + (" · PARITY" if b.get("parity") else " · **DIFFERENT BACKEND — unusable**"))
+        if r.get("ttft_s") is not None or r.get("tokens_generated") is not None:
+            cache = r.get("cache_hit_mean")
+            lines.append(f"- instruments: TTFT {r.get('ttft_s')}s · tokens in {r.get('tokens_prompt')} + cached {r.get('tokens_cached')} · out {r.get('tokens_generated')}"
+                         + (f" · cache hit {round(cache * 100)}%" if cache is not None else " · cache not measured"))
         if r.get("peak_prompt_tokens") is not None:
             lines.append(f"- context economy: peak ~{r['peak_prompt_tokens']} prompt tokens · "
                          f"{r.get('compactions', 0)} compaction(s) · {r.get('spills', 0)} spill(s) · {r.get('prunes', 0)} prune(s)")
@@ -390,16 +423,18 @@ LABEL = "run"
 
 
 async def main() -> None:
-    global LABEL, DSH_BASE_URL, ENGINE_NAME
+    global LABEL, DSH_BASE_URL, ENGINE_NAME, ENGINE, BACKEND, EFFORT
     parser = argparse.ArgumentParser()
     parser.add_argument("--label", default="run")
     parser.add_argument("--harness", default="seymour,dsh")
     parser.add_argument("--only", default="")
-    parser.add_argument("--dsh-base-url", default=DSH_BASE_URL,
-                        help="the OpenAI-compatible endpoint dsh talks to (8080 llama, 8082 MLX)")
+    parser.add_argument("--dsh-base-url", default="",
+                        help="DEVIATE from parity: point dsh at another endpoint (rows become unusable)")
+    parser.add_argument("--effort", default=EFFORT, help="off | low | medium | xhigh — for BOTH harnesses")
     args = parser.parse_args()
     LABEL = args.label
     DSH_BASE_URL = args.dsh_base_url
+    EFFORT = args.effort
     harnesses = [h.strip() for h in args.harness.split(",") if h.strip()]
     tasks = [t for t in TASKS if not args.only or t.id in args.only.split(",")]
 
@@ -408,10 +443,18 @@ async def main() -> None:
     if not status.get("capabilities"):
         raise SystemExit("load a model first (Models tab)")
     model_id = status["capabilities"]["model_id"]
-    # Parity: Seymour's chat runs send thinking ON per message (dsh's runs
-    # think, since llama-server ignores its reasoning_effort); the saved
-    # setting stays "auto" so nothing latches onto the person's chats.
-    httpx.post(f"{BASE}/api/inference", json={"thinking": "auto"}, timeout=10)
+    engine = status.get("engine") or {}
+    if not engine.get("url"):
+        raise SystemExit("Seymour's status does not name its engine url — parity cannot be proven; refusing to run")
+    ENGINE = engine["url"].rstrip("/")
+    BACKEND = {"url": ENGINE, "name": engine.get("name") or ENGINE_NAME, "model_id": model_id,
+               "ple_offload": engine.get("ple_offload", False),
+               # What dsh must send as `model`: the exact path on an MLX
+               # server (which swaps models by name otherwise), the id on llama-server.
+               "model_for_dsh": engine.get("model_path") or model_id,
+               "sampling": httpx.get(f"{BASE}/api/inference", timeout=10).json().get("settings", {})}
+    print(f"backend (both harnesses): {BACKEND['name']} · {model_id} · {ENGINE}/v1 · effort {EFFORT}"
+          + (f" · dsh DEVIATES to {DSH_BASE_URL} (unusable rows)" if DSH_BASE_URL else ""))
     print(f"power: {subprocess.run(['pmset', '-g', 'ps'], capture_output=True, text=True).stdout.splitlines()[0].strip()}")
 
     RESULTS.mkdir(exist_ok=True)

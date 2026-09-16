@@ -26,6 +26,8 @@ def main() -> None:
     parser.add_argument("--path", default="", help="PATH for the agent's shell")
     parser.add_argument("--dsh-home", required=True,
                         help="the SDK's state dir (it refuses to use ~/.dsh implicitly)")
+    parser.add_argument("--effort", default="medium",
+                        help="the thinking effort to request (off|low|medium|xhigh); recorded, passed when the SDK accepts it")
     args = parser.parse_args()
 
     events: list[str] = []
@@ -61,11 +63,21 @@ def main() -> None:
     status = "done"
     final = ""
     try:
+        # The effort rides as the SDK's reasoning setting when it has one
+        # (newer SDKs); an older SDK ignores the kwarg and the record says
+        # which happened — parity is a fact to state, not to assume.
+        extra: dict = {}
+        try:
+            import inspect
+            if "reasoning_effort" in inspect.signature(DeepSeekHarness).parameters:
+                extra["reasoning_effort"] = None if args.effort == "off" else args.effort
+        except (TypeError, ValueError):
+            pass
         with DeepSeekHarness(
             provider="deepseek-official", model=args.model,
             base_url=args.base_url, api_key="local", cwd=args.workspace,
             dsh_home=args.dsh_home, request_timeout_seconds=args.timeout,
-            env={"PATH": args.path} if args.path else {},
+            env={"PATH": args.path} if args.path else {}, **extra,
         ) as harness:
             result = harness.run(args.prompt, session_id=args.session_id,
                                  on_notification=on_notification)
@@ -76,7 +88,8 @@ def main() -> None:
     tool_events = [e for e in events if e == "tool/call"]
     print(json.dumps({"status": status, "seconds": round(time.monotonic() - started, 1),
                       "final": final[:2000], "tool_events": len(tool_events),
-                      "event_kinds": kinds, "samples": samples}))
+                      "event_kinds": kinds, "samples": samples,
+                      "effort_requested": args.effort, "effort_passed_to_sdk": bool(extra)}))
 
 
 if __name__ == "__main__":

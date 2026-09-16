@@ -155,3 +155,49 @@ concurrency affordable on a laptop at all.
 
 Who taught that you understand a system by building it. The avatar that
 never lies about the machine's state is the Logo turtle's great-grandchild.
+
+## The second overhaul (2026-09-15): dsh's session model, oMLX's backend ideas
+
+Nick walked through the DeepSeek Harness Web UI (v0.1.5-rc.1) and wrote
+the brief from it; roughly nine tenths of what the session surface now
+does exists in one of dsh's packages. Ported into Python + vanilla
+TypeScript, never vendored:
+
+- **deepseek-harness** (MIT): `agent-presets` (a mode is a tool set with
+  a name and a description, chosen before the first message and locked
+  once output exists), `permission-presets` (three levels, enforced),
+  `session-stats` (turns / steps / LLM time / tool time / TTFT / TPS as
+  a pure fold over the log), `token-meter` (uncached / cached / output,
+  cache hit, the context breakdown of system prompt / tool definitions /
+  messages), `message-feedback` (a rating as a first-class, versioned
+  record on the message), `session-reference` (an `@session` mention
+  pulls another conversation in as untrusted context), `file-reference`
+  and `ui-input-trigger` (the `@` picker's Tab-enters / Left-goes-up
+  contract shown on the focused row), `command-compact` / `command-goal`
+  / `command-feedback` (the `/` commands), `session-log-export` (the
+  whole session as JSONL), `ui-trajectory` (Input / Model / Tools lanes
+  over an ordered event list, arguments → result on one row), the
+  workspace-per-session rule and the composer that refuses to start
+  without one, the `danger-full-access` semantics of the Full Access
+  level, and PTC mode's "the tools as a typed SDK driven by one tool"
+  (dsh: TypeScript; Seymour: Python, `run_code`). dsh's "Open In…" was
+  read and deliberately not built.
+- **oMLX** (Apache-2.0, jundot/omlx): the design of serving
+  Qwen3.8-Flash-Next's 51B hashed n-gram table from SSD instead of
+  loading it (`OMLX_PLE_SSD_PATH` in 0.7.0.dev1), the vocabulary of its
+  feature set the backend targets (Lightning MTP, gathered/exact sparse
+  attention, warm-prefix restoration, INT8 prefill on M5, tiered KV
+  cache, continuous batching), the `oQ` mixed-precision quantization
+  scheme (`oq.py`, read to confirm that oQ4 checkpoints are standard MLX
+  affine tensors with per-module bits), and the measured numbers in the
+  reference video that Seymour's are recorded next to. oMLX is not a
+  dependency: its 0.7 builds are not on PyPI and the installed 0.5.7 app
+  predates this architecture; Seymour's `engine/ple_ssd.py` is an
+  independent implementation of the same idea at mlx-vlm's own seam.
+- **mlx-vlm** (MIT): the qwen4_exp model definition whose
+  `ShardedEmbedding` construction and `_load_safetensors` are the two
+  seams the offload patches at runtime, and `split_mtp` (read; a
+  qwen4_exp native-MTP drafter is the roadmap's open item).
+- **Odysseus** (AGPL-3.0-or-later): the memory store that the feedback
+  lessons live in, unchanged in shape — a lesson is a memory with a
+  category, a source and a delete button.

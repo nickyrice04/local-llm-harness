@@ -25,9 +25,9 @@ import time
 import uuid
 from dataclasses import dataclass
 
-from seymour import inference, runtime, tools
+from seymour import inference, modes, runtime, tools
 from seymour.context import Economy, estimate_tokens, strip as strip_meta
-from seymour.tools import context as tool_context, todo as todo_tool
+from seymour.tools import context as tool_context, paths as tool_paths, todo as todo_tool
 from seymour.events import bus
 from seymour.db import ChatSession, Message, Run, RunEvent, SessionLocal, utcnow
 from seymour.engine.adapter import GenerationRequest
@@ -56,10 +56,19 @@ class RunPolicy:
     max_tool_calls: int            # hard cap on executed tools
     max_rounds: int                # hard cap on model calls (belt+braces)
     max_tokens: int                # per model call
-    enable_thinking: bool          # the Qwen hidden-channel knob
+    enable_thinking: bool          # the Qwen hidden-channel knob (legacy default)
     temperature: float
     first_token_gap_s: float       # watchdog: admission+prefill allowance
     token_gap_s: float             # watchdog: max silence mid-stream
+    # ---- The session model (2026-09-15) ---------------------------------
+    mode: str = "standard"                 # modes.py: decides the tool set
+    permission: str = "workspace_write"    # read | workspace_write | full
+    effort: str = "medium"                 # off | low | medium | xhigh
+    workspace: str = ""                    # the root ("" = the default folder)
+    compaction: bool = True                # Minimal mode: no compaction
+    tool_names: frozenset | None = None    # the mode's catalog (None = all)
+    force_compact: bool = False            # /compact on this message
+    goal: str = ""                         # /goal text the tail re-states
 
 
 # Chat's resolved policy. Thinking is OFF: the eval baseline traced every
@@ -89,6 +98,28 @@ CHAT_POLICY = RunPolicy(
     # stalled". 120 s still covers a queue wait plus a long prefill.
     first_token_gap_s=120.0, token_gap_s=60.0,
 )
+
+def policy_for(session, *, force_compact: bool = False, goal: str = "") -> RunPolicy:
+    """The run policy a SESSION implies (its mode, workspace, permission,
+    effort), on top of the chat defaults. `session` is a ChatSession row
+    or any object with those attributes; None = the plain defaults."""
+    mode = modes.get(getattr(session, "mode", None))
+    names = set(mode.tools)
+    if mode.mcp:
+        names |= {n for n in tools.TOOLS if n.startswith("mcp__")}
+    return RunPolicy(
+        preset="chat", tool_scope="full",
+        max_tool_calls=CHAT_POLICY.max_tool_calls, max_rounds=CHAT_POLICY.max_rounds,
+        max_tokens=CHAT_POLICY.max_tokens, enable_thinking=CHAT_POLICY.enable_thinking,
+        temperature=CHAT_POLICY.temperature,
+        first_token_gap_s=CHAT_POLICY.first_token_gap_s, token_gap_s=CHAT_POLICY.token_gap_s,
+        mode=mode.id, permission=modes.permission(getattr(session, "permission", None)),
+        effort=modes.effort(getattr(session, "effort", None)),
+        workspace=str(getattr(session, "workspace", "") or ""),
+        compaction=mode.compaction, tool_names=frozenset(names),
+        force_compact=force_compact, goal=goal,
+    )
+
 
 # Runs waiting on a human decision: run_id → (event, decision box). A
 # write is not a thing to ask forgiveness for, and a modal that steals
@@ -130,16 +161,18 @@ def answer(run_id: str, text: str) -> bool:
     return True
 
 def catalog_for(policy: RunPolicy) -> dict[str, tools.Tool]:
-    """The ONE tool registry, filtered to what this run's scope allows —
-    by each tool's own declared tier, not a name list. The same registry
-    serves the primary agent; a tool added there is a tool added here."""
-    return tools.catalog(policy.tool_scope)
+    """The ONE tool registry, filtered to what this run's MODE names and
+    its PERMISSION level allows — by each tool's own declared tier, not
+    a name list in the prompt. The same registry serves the primary
+    agent; a tool added there is a tool added here."""
+    return tools.catalog(policy.tool_scope, policy.tool_names, policy.permission)
 
 
 def render_catalog_for(policy: RunPolicy) -> str:
-    """The scope-filtered catalog as prompt text — byte-identical per
-    policy (the cache rule)."""
-    return tools.render_catalog(policy.tool_scope)
+    """The filtered catalog as prompt text — byte-identical per
+    (mode, permission) (the cache rule)."""
+    return tools.render_catalog(policy.tool_scope, names=policy.tool_names,
+                                permission=policy.permission)
 
 
 # Repeat-call hygiene (dsh's repeat-tool reminder): identical consecutive
@@ -248,6 +281,13 @@ _INTENT = re.compile(
 
 
 _FILE_REQUEST = re.compile(r"\b[\w.-]+\.(?:html?|py|js|css|json|md|txt|csv)\b|\b(?:html|file)\b", re.IGNORECASE)
+# …and the request must ASK for the file to be made. Measured 2026-09-15:
+# "read hello_world.py and tell me what it prints" names a file, the
+# reply quoted its one line in a fence, and the nudge ordered the model
+# to write the file — which it rightly refused, and the refusal landed
+# in the reply. A read is not a write.
+_WRITE_INTENT = re.compile(r"\b(write|create|make|build|generate|save|produce|implement|add|update|edit|fix|change|rewrite)\b",
+                           re.IGNORECASE)
 
 
 def _pending_write_after(name: str, args: dict, result: str) -> dict | None:
@@ -281,8 +321,8 @@ def _printed_code_not_written(reply: str, request: str) -> bool:
     """The person asked for a file (or an html page) and the reply holds a
     fenced code block but made no tool call: the code went to the chat,
     not to disk — and unwritten code is unchecked code."""
-    return (bool(_FILE_REQUEST.search(request or "")) and "```" in reply
-            and not _CALL_OPENS.search(reply))
+    return (bool(_FILE_REQUEST.search(request or "")) and bool(_WRITE_INTENT.search(request or ""))
+            and "```" in reply and not _CALL_OPENS.search(reply))
 
 
 def _announces_action(text: str) -> bool:
@@ -310,8 +350,12 @@ async def stream_chat_run(
     history: list[dict],
     notice: str | None = None,
     overrides: dict | None = None,
+    policy: RunPolicy | None = None,
 ) -> "asyncio.AsyncIterator[dict]":
     """Execute one CHAT run, yielding UI frames as it goes.
+
+    `policy` is the session's (policy_for): mode, workspace root,
+    permission level, effort. None = the standard defaults.
 
     `overrides` are this message's inference overrides (the composer's
     quick toggles); they layer on the saved inference settings for this
@@ -323,12 +367,20 @@ async def stream_chat_run(
     established SSE contract: session_id / notice / tool / delta /
     replace / stats / error.
     """
-    policy = CHAT_POLICY
+    policy = policy or CHAT_POLICY
     catalog = catalog_for(policy)
-    # The sampler: saved inference settings + this message's overrides.
-    # Chat's measured thinking default is OFF; "auto" keeps that, and the
-    # trace records the EFFECTIVE values (a comparison needs them).
-    inf = inference.current(overrides)
+    # The run's scope for every tool it calls: its workspace root, its
+    # permission level, its mode, its session. Set here — the executor
+    # runs as its own task (live_runs), so these stay for its lifetime —
+    # and reset in the finally below.
+    scope_tokens = [tool_paths.set_root(policy.workspace or None),
+                    tool_context.permission.set(policy.permission),
+                    tool_context.mode.set(policy.mode),
+                    tool_context.session_id.set(session_id)]
+    # The sampler: saved inference settings, the SESSION's effort, then
+    # this message's overrides. The trace records the EFFECTIVE values
+    # (a comparison needs them).
+    inf = inference.current({"effort": policy.effort, **(overrides or {})})
     thinking_on = inf.enable_thinking(policy.enable_thinking)
     # A model with no hidden channel (the profile measured none) cannot
     # think; the knob is noise there, and "on" would only add a template
@@ -338,10 +390,28 @@ async def stream_chat_run(
         overrides = {**(overrides or {}), "thinking": "off"}
         inf = inference.current(overrides)
     log = RunLog(session_id, policy)
+    # The run header: enough for a cold read to reconstruct the tool set
+    # (mode + permission), the confinement (workspace), the model, and
+    # the context accounting's fixed parts (system prompt and tool
+    # definitions, estimated at 4 chars/token unless the profile counted
+    # the system prompt with the real tokenizer).
+    system_text = str(base_messages[0].get("content", "")) if base_messages and base_messages[0].get("role") == "system" else ""
+    tools_text = render_catalog_for(policy)
+    profile = runtime.profile
+    system_measured = bool(profile is not None and profile.system_prompt_measured
+                           and abs(profile.system_prompt_tokens * 4 - len(system_text)) < len(system_text) * 0.5)
+    system_tokens = profile.system_prompt_tokens if system_measured else len(system_text) // 4
     log.event("run_start", preset=policy.preset,
               tool_scope=policy.tool_scope, thinking=thinking_on,
               max_tool_calls=policy.max_tool_calls, message=user_message,
-              inference=inf.trace(thinking_default=policy.enable_thinking))
+              inference=inf.trace(thinking_default=policy.enable_thinking),
+              mode=policy.mode, permission=policy.permission, effort=policy.effort,
+              workspace=policy.workspace or str(tool_paths.default_root()),
+              model_id=getattr(runtime.caps, "model_id", "") if runtime.caps else "",
+              engine=getattr(runtime.caps, "engine_name", "") if runtime.caps else "",
+              context_window=getattr(runtime.caps, "context_per_slot", 0) if runtime.caps else 0,
+              system_tokens=system_tokens, system_tokens_measured=system_measured,
+              tools_tokens=len(tools_text) // 4, goal=policy.goal)
 
     visible = ""                       # the reply as the user sees it
     loop = asyncio.get_running_loop()
@@ -366,6 +436,7 @@ async def stream_chat_run(
         on_event=log.event, run_id=log.id,
         # The plan (todo_write) rides into every compaction block verbatim.
         extra_state=lambda: todo_tool.render(todo_tool.current(log.id)) if todo_tool.current(log.id) else "")
+    economy.force_now = policy.force_compact
     convo = economy.tag_base(base_messages)
     # Questions from ask_user_question reach the person through this
     # run's frames; the answer comes back through the /answer route.
@@ -394,6 +465,7 @@ async def stream_chat_run(
     pages: dict = {}                   # path → last auto-check (files this run wrote)
     repeat_state: dict = {}            # consecutive identical calls (nudges)
     cache_hits: list[float] = []       # per-round prompt-cache hit ratio (llama.cpp reports it)
+    token_tally = {"prompt": 0, "cached": 0, "generated": 0}   # the run's token totals (message actions)
     think_retried = False              # the one-shot "budget spent thinking" retry
     pending_write: dict | None = None  # a write_file/append_file that arrived without content
     request = None
@@ -418,7 +490,10 @@ async def stream_chat_run(
             # What it did this round is one small frame for the chat (the
             # full account is in the "context" events of the trace).
             tally_before = dict(economy.stats)
-            convo = await economy.prepare(convo)
+            # Minimal mode has no compaction (dsh's rule: the smallest
+            # harness); the spill of oversized results still applies.
+            if policy.compaction:
+                convo = await economy.prepare(convo)
             if economy.stats["compactions"] > tally_before["compactions"]:
                 yield {"economy": {"what": "compacted", "messages": economy.stats["compacted_messages"] - tally_before["compacted_messages"],
                                    "tokens": economy.stats["peak_tokens"], "now_tokens": estimate_tokens(convo)}}
@@ -441,6 +516,7 @@ async def stream_chat_run(
             tool_round = False
             round_start = len(visible)
             round_t0 = loop.time()
+            round_first_token: float | None = None    # this round's TTFT (the stats panel)
             progress_at = 0.0          # last tool_progress frame (throttle)
             progress_sent = ""         # decoded content already streamed to the card
             try:
@@ -452,6 +528,8 @@ async def stream_chat_run(
                 ):
                     if first_token_at is None:
                         first_token_at = loop.time()
+                    if round_first_token is None:
+                        round_first_token = loop.time()
                     if sniffing:
                         buffer += fragment
                         if len(buffer.lstrip()) >= SNIFF_CHARS:
@@ -503,6 +581,10 @@ async def stream_chat_run(
                       seconds=round(loop.time() - round_t0, 2),
                       visible_chars=len(visible) - round_start,
                       withheld=tool_round,
+                      # The per-round instruments (session_stats folds them):
+                      # time to first token, and the prompt's estimated size.
+                      ttft_s=round(round_first_token - round_t0, 2) if round_first_token else None,
+                      messages_tokens_est=estimate_tokens(convo),
                       stats=dict(request.stats) if request.stats else {})
             log.last_raw = buffer if tool_round or sniffing else visible[round_start:]
             # An EMPTY round that spent the whole cap: the budget went into
@@ -532,6 +614,8 @@ async def stream_chat_run(
             # a miss on every round is the bug the brief suspects).
             if request.stats.get("cache_hit") is not None:
                 cache_hits.append(float(request.stats["cache_hit"]))
+            for key, field in (("prompt", "prompt_tokens"), ("cached", "cached_tokens"), ("generated", "generated_tokens")):
+                token_tally[key] += int(request.stats.get(field) or 0)
 
             if sniffing:
                 tool_round = _looks_like_tool_call(buffer)
@@ -648,13 +732,13 @@ async def stream_chat_run(
                 args = tail_call.get("args") or {}
                 tool_calls += 1
                 granted = writes_allowed
-                async for frame in _gate(log, catalog, name, args, granted):
+                async for frame in _gate(log, catalog, name, args, granted, policy):
                     if "granted" in frame:
                         writes_allowed = writes_allowed or frame["granted"]
                         granted = frame["granted"]
                     else:
                         yield frame
-                if not _permitted(catalog, name, granted):
+                if not _permitted(catalog, name, granted, policy):
                     result = ("Refused: your person declined that change. "
                               "Continue without it, or explain what you "
                               "would have done.")
@@ -758,13 +842,13 @@ async def stream_chat_run(
                 continue
             tool_calls += 1
             granted = writes_allowed
-            async for frame in _gate(log, catalog, name, args, granted):
+            async for frame in _gate(log, catalog, name, args, granted, policy):
                 if "granted" in frame:
                     writes_allowed = writes_allowed or frame["granted"]
                     granted = frame["granted"]
                 else:
                     yield frame
-            if not _permitted(catalog, name, granted):
+            if not _permitted(catalog, name, granted, policy):
                 log.event("note", what="write denied", tool=name)
                 convo = convo + [
                     {"role": "assistant", "content": buffer},
@@ -870,17 +954,33 @@ async def stream_chat_run(
         if visible:
             with SessionLocal() as db:
                 db.add(Message(session_id=session_id, role="assistant",
-                               content=visible))
+                               content=visible, run_id=log.id))
                 session = db.get(ChatSession, session_id)
                 if session:
                     session.updated_at = utcnow()
                     # The sidebar's LAST-ACTIVITY icon: a chat that used
                     # tools shows the wrench; plain talk, the bubble.
                     session.kind = "agent" if tool_calls else "chat"
+                    # The model has produced something: the mode (and
+                    # its tool set) is now LOCKED for this session.
+                    session.locked = True
+                    if runtime.caps and not session.model_id:
+                        session.model_id = runtime.caps.model_id
                 db.commit()
+        # The run's scope ends with it.
+        try:
+            tool_paths.reset_root(scope_tokens[0])
+            for token in scope_tokens[1:]:
+                token.var.reset(token)
+        except (ValueError, LookupError):
+            pass
         log.finish(status, tool_calls=tool_calls, rounds=rounds,
                    visible_chars=len(visible),
                    seconds=round(loop.time() - started, 2),
+                   # The run's token totals, for the message's usage line.
+                   tokens_prompt=token_tally["prompt"], tokens_cached=token_tally["cached"],
+                   tokens_generated=token_tally["generated"],
+                   ttft_s=round(first_token_at - started, 2) if first_token_at is not None else None,
                    # The economy's tally: how many spills, prunes and
                    # compactions the run needed, and its peak prompt size.
                    context=economy.stats,
@@ -910,27 +1010,47 @@ _SYNTHESIZE_NOW = (
 _GATED = ("write", "exec")
 
 
-def _permitted(catalog: dict, name: str, writes_allowed: bool) -> bool:
+# Tools that ask EVERY time, at every level: they write outside the
+# workspace (an add-on folder), which no permission level pre-approves.
+_ALWAYS_ASK = frozenset({"write_addon"})
+
+
+def _needs_ask(tool, name: str, policy: RunPolicy | None) -> bool:
+    """Does this call need the person's say-so? Read-tier never; the
+    always-ask tools always; write/exec at Full Access never (the level
+    IS the approval — dsh's full-access preset); otherwise yes."""
+    if tool is None:
+        return False
+    if name in _ALWAYS_ASK:
+        return True
+    if tool.tier not in _GATED:
+        return False
+    return not (policy is not None and policy.permission == "full")
+
+
+def _permitted(catalog: dict, name: str, writes_allowed: bool, policy: RunPolicy | None = None) -> bool:
     """May this call proceed? Read-tier tools always; write- and exec-tier
-    only with the run's grant. An unknown name is left to the registry's
-    own error text (it teaches the model more than a refusal does)."""
+    only with the run's grant (or at Full Access); the always-ask tools
+    only with a grant. An unknown name is left to the registry's own
+    error text (it teaches the model more than a refusal does)."""
     tool = catalog.get(name)
-    if tool is None or tool.tier not in _GATED:
+    if not _needs_ask(tool, name, policy):
         return True
     return writes_allowed
 
 
 async def _gate(log: RunLog, catalog: dict, name: str, args: dict,
-                writes_allowed: bool):
+                writes_allowed: bool, policy: RunPolicy | None = None):
     """Ask ONCE per run before the first change to the person's files or
     the first command run.
 
     Yields UI frames; the caller watches for {"granted": bool} to update
     the run's grant. Nick's rule: one yes covers the rest of this run —
-    a real checkpoint, not a nag on every write.
+    a real checkpoint, not a nag on every write. At Full Access nothing
+    is asked; write_addon asks every time whatever the level.
     """
     tool = catalog.get(name)
-    if tool is None or tool.tier not in _GATED or writes_allowed:
+    if not _needs_ask(tool, name, policy) or (writes_allowed and name not in _ALWAYS_ASK):
         yield {"granted": writes_allowed}
         return
 
@@ -1063,6 +1183,11 @@ async def _execute(log: RunLog, catalog: dict, name: str, args: dict,
     result = await tools.execute(name, safe_args)
     # What the tool attached for the next message (read_image), if anything.
     log.last_attachments = tool_context.take_attachments()
+    # A compound tool's own calls (run_code's sdk.* calls): logged under
+    # this call so the trajectory shows every step the program took.
+    nested = tool_context.take_calls()
+    if nested:
+        log.event("nested", tool=name, calls=nested[:200], count=len(nested))
     ok = not tools.is_error(name, result)
     log.last_diff = _diff_of(path, before_text) if before_text is not None and ok else None
     log.last_spill = None

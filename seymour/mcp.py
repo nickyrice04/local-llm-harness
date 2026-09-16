@@ -121,14 +121,34 @@ def load_configs() -> list[ServerConfig]:
         if ServerConfig.valid_name(cfg.name):
             out.append(cfg)
     from_file, _error = load_file_configs()
+    # Add-ons (seymour/addons.py): an enabled add-on's mcp.json mounts
+    # its servers under the add-on's own names; the person's file and
+    # settings win a name clash (they are the ones the person edits).
+    from_addons: list[ServerConfig] = []
+    try:
+        from seymour import addons
+        for addon_name, data in addons.mcp_configs():
+            for name, row in (data.get("mcpServers") or {}).items():
+                if (not isinstance(row, dict) or not ServerConfig.valid_name(str(name))
+                        or not str(row.get("command", "")).strip()):
+                    continue
+                from_addons.append(ServerConfig(
+                    name=str(name), command=str(row["command"]),
+                    args=[str(a) for a in row.get("args", [])],
+                    env={str(k): str(v) for k, v in (row.get("env") or {}).items()},
+                    cwd=str(row.get("cwd", "")), source=f"addon:{addon_name}"))
+    except Exception:
+        from_addons = []
     file_names = {c.name for c in from_file}
-    return [c for c in out if c.name not in file_names] + from_file
+    own_names = file_names | {c.name for c in out}
+    return ([c for c in out if c.name not in file_names] + from_file
+            + [c for c in from_addons if c.name not in own_names])
 
 
 def save_configs(configs: list[ServerConfig]) -> None:
     """Persist the UI-configured servers (file-sourced ones live in the file)."""
     set_state(STATE_KEY, json.dumps([{k: v for k, v in cfg.__dict__.items() if k != "source"}
-                                     for cfg in configs if cfg.source != "file"]))
+                                     for cfg in configs if cfg.source == "settings"]))
 
 
 # ---- Presets: one-click servers -------------------------------------------

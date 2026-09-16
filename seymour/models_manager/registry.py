@@ -109,10 +109,15 @@ def _mlx_rows(active: str | None) -> list[dict]:
             "name": name,
             "path": str(path),
             "size": _human_size(info.weight_bytes),
+            # What the load will actually occupy (the n-gram table and the
+            # native MTP block stay on disk) — the number the fit judges.
+            "resident": _human_size(info.resident_weight_bytes),
+            "offload": ({"ngram_table": _human_size(info.ngram_table_bytes), "native_mtp": info.native_mtp_bytes > 0}
+                        if info.ple_offload or info.native_mtp_bytes else None),
             "active": name == active,
             "backend": "mlx",
             "fit": hwfit.fit_for(
-                info.weight_bytes, name, ctx=ctx,
+                info.resident_weight_bytes, name, ctx=ctx,
                 kv_bytes_per_token=info.kv_bytes_per_token or None,
                 sequences=int(chosen["mlx_decode_concurrency"]),
                 extra_gb=float(chosen["mlx_prompt_cache_gb"])
@@ -183,9 +188,21 @@ async def activate_model(path: str) -> dict:
     target = Path(path)
     # Only serve files the registry itself can see — this is also the
     # security boundary that stops the API loading arbitrary host paths.
-    known = {m["path"] for m in list_local_models()}
-    if str(target) not in known:
+    rows = {m["path"]: m for m in list_local_models()}
+    if str(target) not in rows:
         raise ValueError(f"not a known local model: {path}")
+    # NEVER two of these resident at once, and never one that cannot fit
+    # even alone: the fit verdict is checked BEFORE the running engine is
+    # stopped, so an impossible request changes nothing (a memory
+    # overload on a 128 GB machine takes the whole machine down — the
+    # overhaul brief's hard rule). One engine at a time is structural
+    # (the swap below stops the old one first); this is the belt.
+    verdict = _floor_fit(target, rows[str(target)])
+    if verdict.get("level") == "too_big":
+        raise ValueError(
+            f"{target.name} would need ~{verdict.get('required_gb')} GB resident even for one "
+            f"sequence at a 32k context, against a {verdict.get('budget_gb')} GB budget — refusing "
+            f"to load it.")
 
     async with _swap_lock:
         # Imports here to avoid module-level cycles (registry ↔ engine).
@@ -265,6 +282,23 @@ async def activate_model(path: str) -> dict:
         logger.info("model swapped to %s (mode=%s)", target.name,
                     runtime.scheduler.policy.mode)
         return {"model": target.name, "mode": runtime.scheduler.policy.mode}
+
+
+def _floor_fit(target: Path, row: dict) -> dict:
+    """The fit a load is judged by: the resident weights plus ONE sequence
+    at a 32k context. The row's own fit (the card) is the worst case at
+    the saved settings — honest advice, but KV on an MLX server grows
+    on demand, so a 250k × 4-sequence worst case must not refuse a load
+    that measured at 74 GB (Flash-Next, 2026-09-15)."""
+    if row.get("backend") != "mlx":
+        return row.get("fit") or {}
+    try:
+        info = mlxinfo.read_info(target)
+    except ValueError:
+        return row.get("fit") or {}
+    ctx = min(int(engine_settings()["ctx_size"]), 32_768)
+    return hwfit.fit_for(info.resident_weight_bytes, target.name, ctx=ctx,
+                         kv_bytes_per_token=info.kv_bytes_per_token or None, sequences=1)
 
 
 # The unload-in-progress task (bug 4.2): unload is a REQUEST, not a

@@ -53,7 +53,7 @@ class Skill:
     description: str
     path: Path                       # the SKILL.md
     body: str                        # everything after the front matter
-    source: str                      # "bundled" | "user" | "workspace"
+    source: str                      # "bundled" | "addon" | "user" | "workspace"
     tools: list[str] = field(default_factory=list)   # allowed-tools, if declared
     version: str = ""
     enabled: bool = True
@@ -125,11 +125,19 @@ def _load(path: Path, source: str) -> Skill | None:
 
 def _dirs() -> list[tuple[Path, str]]:
     from seymour.tools import paths      # late import: tools imports skills
-    return [
-        (BUNDLED_DIR, "bundled"),
+    dirs = [(BUNDLED_DIR, "bundled")]
+    # Add-ons (seymour/addons.py): each enabled add-on's skills/ folder,
+    # trusted like the person's own — they chose to install it.
+    try:
+        from seymour import addons
+        dirs += [(folder, "addon") for folder in addons.skill_dirs()]
+    except Exception:
+        pass
+    dirs += [
         (settings.data_dir / "skills", "user"),
         (paths.workspace() / ".seymour" / "skills", "workspace"),
     ]
+    return dirs
 
 
 def _disabled() -> set[str]:

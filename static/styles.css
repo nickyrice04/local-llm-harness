@@ -1463,3 +1463,134 @@ body.companion-collapsed #companion { display: none; }
 .mcp-tools { display: flex; flex-direction: column; gap: 6px; margin: 4px 0 10px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--card); }
 .mcp-tool { font-size: 12px; } .mcp-tool code { font-size: 12px; }
 .mcp-tools[hidden] { display: none; }
+
+/* ═══════════════════════════════════════════════════════════════════════
+   2026-09-15 — the session surface (mode first, workspace second), the
+   composer card, `/` and `@` menus, the status strip and popovers, the
+   context ring, message actions, the Trajectory view. Seymour's own
+   pixel language; dsh's density and clarity are the reference.
+   ═══════════════════════════════════════════════════════════════════════ */
+.sess-header { display: flex; align-items: center; gap: 10px; padding: 6px 4px 8px; border-bottom: 2px solid var(--line); margin-bottom: 8px; }
+.sess-head-left { display: flex; align-items: center; gap: 12px; min-width: 0; flex-wrap: wrap; }
+.sess-title-text { font-weight: 700; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 40vw; }
+.sess-mode { font-size: 11px; }
+.sess-tabs { display: flex; gap: 2px; }
+.sess-tab { background: none; border: none; border-bottom: 2px solid transparent; padding: 4px 8px; font-size: 12px; color: var(--muted); cursor: pointer; }
+.sess-tab.active { color: var(--accent); border-bottom-color: var(--accent); }
+.icon-btn { display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; padding: 0; border-radius: 8px; }
+.icon-btn .picon { width: 14px; height: 14px; }
+
+.sess-pickers { display: flex; gap: 8px; align-items: center; margin-bottom: 6px; flex-wrap: wrap; }
+.picker { display: inline-flex; align-items: center; gap: 6px; padding: 6px 10px; font-size: 12px; border-radius: 8px; background: var(--panel); text-transform: none; }
+.picker.small { padding: 5px 8px; font-size: 11px; }
+.picker:disabled { opacity: 0.75; cursor: not-allowed; }
+.picker .caret { color: var(--muted); }
+.picker .picon { width: 13px; height: 13px; }
+.picker-note { font-size: 11px; }
+.model-effort .model-name { font-weight: 600; }
+
+.composer-wrap { position: relative; }
+.composer-card { border: 2px solid var(--line); border-radius: 14px; background: var(--card); padding: 10px 12px 8px; display: flex; flex-direction: column; gap: 6px; }
+.composer-card textarea.chat-input { border: none; background: transparent; padding: 4px 2px; width: 100%; resize: none; font: inherit; color: var(--ink); }
+.composer-card textarea.chat-input:focus { outline: none; }
+.composer-card textarea.chat-input:disabled { opacity: 0.5; }
+.composer-bottom { display: flex; align-items: center; gap: 8px; }
+.composer-reason { font-size: 11px; margin: 0 0 6px 4px; }
+.send-btn { width: 34px; height: 34px; border-radius: 50%; background: var(--accent); color: var(--bg); border: none; font-size: 16px; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }
+.send-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+.send-btn.stop { background: var(--danger); color: #fff; }
+
+.status-strip { position: relative; display: flex; justify-content: center; align-items: center; gap: 10px; margin-top: 6px; font-size: 11px; color: var(--muted); min-height: 16px; }
+.strip-part { background: none; border: none; color: var(--muted); font-size: 11px; cursor: pointer; padding: 2px 4px; display: inline-flex; align-items: center; gap: 4px; text-transform: none; }
+.strip-part:hover { color: var(--ink); }
+.strip-part .picon { width: 11px; height: 11px; }
+.strip-sep { opacity: 0.5; }
+
+.ctx-ring { background: none; border: none; padding: 0; width: 24px; height: 24px; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }
+.ring-back { fill: none; stroke: var(--line); stroke-width: 3; }
+.ring-fill { fill: none; stroke: var(--accent); stroke-width: 3; stroke-linecap: butt; }
+
+.menu-wrap { position: absolute; z-index: 40; margin-top: 4px; }
+.sess-header .menu-wrap { right: 0; }
+.popover { background: var(--card); border: 2px solid var(--line); border-radius: 12px; padding: 10px 12px; min-width: 260px; max-width: 460px; box-shadow: 0 8px 24px rgba(0,0,0,0.25); font-size: 12px; }
+.pop-title { display: flex; align-items: center; gap: 6px; font-weight: 700; margin-bottom: 8px; font-size: 13px; }
+.pop-title .picon { width: 13px; height: 13px; }
+.pop-row { display: flex; align-items: center; gap: 8px; justify-content: space-between; padding: 3px 0; }
+.pop-val { font-weight: 600; white-space: nowrap; }
+.pop-note { margin: 8px 0 0; font-size: 11px; }
+.ctx-bar { display: flex; height: 6px; background: var(--line); border-radius: 3px; overflow: hidden; margin: 4px 0 10px; }
+.ctx-seg.sys { background: var(--muted); } .ctx-seg.tools { background: hsl(265 60% 65%); } .ctx-seg.msgs { background: hsl(215 70% 60%); }
+.ctx-dot { width: 8px; height: 8px; border-radius: 2px; display: inline-block; }
+.ctx-dot.sys { background: var(--muted); } .ctx-dot.tools { background: hsl(265 60% 65%); } .ctx-dot.msgs { background: hsl(215 70% 60%); }
+.pop-row .ctx-dot + .muted { flex: 1; }
+
+.popover.menu { padding: 6px; }
+.menu-item { display: block; width: 100%; text-align: left; background: none; border: none; padding: 8px 10px; border-radius: 8px; cursor: pointer; text-transform: none; color: var(--ink); }
+.menu-item:hover:not(:disabled) { background: var(--panel); }
+.menu-item:disabled { opacity: 0.5; cursor: not-allowed; }
+.menu-title { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 13px; }
+.menu-check { margin-left: auto; color: var(--accent); }
+.menu-desc { color: var(--muted); font-size: 11.5px; margin-top: 2px; line-height: 1.4; }
+.menu-note { color: var(--accent); font-size: 11px; margin-top: 2px; }
+
+.input-menu { position: absolute; left: 0; right: 0; bottom: 100%; margin-bottom: 6px; background: var(--card); border: 2px solid var(--line); border-radius: 12px; padding: 6px; max-height: 320px; overflow: auto; z-index: 30; box-shadow: 0 8px 24px rgba(0,0,0,0.25); }
+.input-menu[hidden] { display: none; }
+.input-menu-head { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 11px; padding: 4px 8px; }
+.input-menu-row { display: flex; align-items: center; gap: 6px; width: 100%; text-align: left; background: none; border: none; padding: 7px 10px; border-radius: 8px; cursor: pointer; text-transform: none; color: var(--ink); font-size: 12.5px; }
+.input-menu-row.active { background: var(--panel); }
+.input-menu-row .mono { font-family: ui-monospace, monospace; }
+.key-hint { border: 1px solid var(--line); border-radius: 4px; padding: 0 5px; font-size: 10px; color: var(--muted); }
+
+.msg-actions { display: flex; align-items: center; gap: 6px; margin: -2px 0 8px 38px; font-size: 11px; color: var(--muted); flex-wrap: wrap; }
+.msg-actions .act { background: none; border: none; color: var(--muted); cursor: pointer; padding: 2px 4px; font-size: 11px; text-transform: none; }
+.msg-actions .act:hover { color: var(--ink); }
+.act-meta { padding: 0 4px; }
+.rate-note { font-size: 11px; padding: 2px 6px; min-width: 240px; }
+
+.browse-list { max-height: 260px; overflow: auto; display: flex; flex-direction: column; gap: 2px; margin: 6px 0; }
+.browse-row { text-align: left; background: none; border: none; padding: 5px 8px; border-radius: 6px; cursor: pointer; text-transform: none; color: var(--ink); }
+.browse-row:hover { background: var(--panel); }
+.browse-path { font-family: ui-monospace, monospace; font-size: 11px; overflow-wrap: anywhere; }
+
+/* Trajectory */
+.tj-toolbar input { flex: 1 1 200px; }
+.tj-select { max-width: 260px; }
+.tj-timeline { border: 2px solid var(--line); border-radius: 10px; padding: 8px 10px; margin: 8px 0; background: var(--panel); }
+.tj-lane { display: flex; align-items: center; gap: 8px; height: 16px; margin: 2px 0; }
+.tj-lane-name { width: 44px; text-align: right; font-size: 10px; color: var(--muted); }
+.tj-track { position: relative; flex: 1; height: 10px; background: var(--card); border-radius: 3px; }
+.tj-bar { position: absolute; top: 0; height: 100%; border-radius: 2px; min-width: 2px; }
+.tj-bar.input { background: hsl(215 70% 60%); } .tj-bar.model { background: hsl(265 60% 65%); } .tj-bar.tools { background: hsl(35 80% 55%); }
+.tj-total { font-size: 10px; text-align: right; margin-top: 4px; }
+.tj-rows { display: flex; flex-direction: column; gap: 1px; }
+.tj-turn { font-size: 10px; color: var(--muted); margin: 8px 0 2px; text-transform: uppercase; letter-spacing: 0.05em; }
+.tj-row { display: flex; gap: 10px; align-items: baseline; padding: 4px 6px; border-radius: 6px; font-size: 12px; }
+.tj-row:hover { background: var(--panel); }
+.tj-kind { flex: 0 0 82px; text-align: right; font-size: 10px; font-weight: 700; letter-spacing: 0.04em; padding: 1px 6px; border-radius: 4px; background: var(--panel); color: var(--muted); }
+.tj-kind.k-user { color: hsl(215 70% 60%); } .tj-kind.k-assistant, .tj-kind.k-model { color: hsl(265 60% 65%); }
+.tj-kind.k-tool, .tj-kind.k-→, .tj-kind.k-nested { color: hsl(35 80% 55%); } .tj-kind.k-context { color: hsl(150 50% 50%); }
+.tj-kind.k-error, .tj-kind.k-repair { color: var(--danger); } .tj-kind.k-feedback { color: var(--accent); }
+.tj-text { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-family: ui-monospace, monospace; font-size: 11.5px; }
+.tj-row.err .tj-text { color: var(--danger); } .tj-row.muted .tj-text { color: var(--muted); }
+.tj-detail { font-size: 11px; max-height: 320px; overflow: auto; white-space: pre-wrap; margin: 2px 0 6px 98px; padding: 8px; background: var(--panel); border-radius: 6px; }
+
+/* Overflow discipline (measured 2026-09-15 in a 1024 px pane): a tool card's
+   preformatted listing forced the chat log's minimum width past the column,
+   and the whole log and composer centered themselves off the left edge.
+   Flex items default to min-width:auto; every level of the column says
+   min-width:0 and wide content scrolls inside its own card instead. */
+#view > .chat-log, #view > .composer-block { min-width: 0; width: 100%; max-width: min(780px, 100%); }
+.msg-row, .msg-body, .cards, .tool-card, .code-card, .todo-panel { min-width: 0; }
+.msg-body { overflow-wrap: anywhere; }
+.tool-card pre, .code-card pre, .tj-detail, .ev-detail { overflow-x: auto; max-width: 100%; }
+.cards { width: 100%; }
+/* A popover that opens UPWARD (the ring and the strip sit at the bottom). */
+.menu-wrap.up { position: absolute; bottom: calc(100% + 6px); right: 0; margin-top: 0; }
+.composer-bottom { position: relative; }
+
+/* The Files panel's "Files" tab (2026-09-15): the tree column can be
+   folded by the container query in a narrow pane; the tab brings it back
+   as an overlay-free column for as long as the tab is active. */
+.code-root.force-tree .code-tree, .code-root.force-tree .code-resize.tree { display: flex !important; }
+.code-tab.files-tab { font-weight: 700; }
+.code-tab.files-tab.active { border-color: var(--accent); }

@@ -108,6 +108,14 @@ export function show(container: HTMLElement): ViewHandle {
         + "index rides in the prompt; use_skill loads the rest."),
       skillsCard,
 
+      el("h2", {}, "Add-ons"),
+      el("p.muted", {}, "Ubuntu, not Arch: Seymour works out of the box, and an add-on is one "
+        + "folder under ~/.seymour/addons/<name>/ (skills, an mcp.json, a preset). Delete "
+        + "the folder in Finder and you are back to a working app. Creator mode writes "
+        + "them; every write takes a snapshot first, and Revert brings any snapshot — or "
+        + "base Seymour — back."),
+      addonsCard,
+
       el("h2", {}, "MCP servers"),
       el("p.muted", {}, "Mount Model Context Protocol servers: their tools "
         + "join Seymour's catalog as mcp__<server>__<tool> and behave like "
@@ -118,6 +126,56 @@ export function show(container: HTMLElement): ViewHandle {
     loadInference();
     loadSkills();
     loadMcp();
+    loadAddons();
+  }
+
+  // ---- Add-ons + the revert barrier (server-side, /api/addons) ------------
+  const addonsCard = el("div.card", {}, el("p.muted", {}, "loading…"));
+
+  interface AddonRow { name: string; description: string; enabled: boolean; path: string; skills: string[]; mcp_servers: string[]; preset: boolean; files: string[] }
+  interface Snap { id: string; taken_at: number; reason: string; files: number }
+
+  async function loadAddons(): Promise<void> {
+    try {
+      const body = await get<{ addons: AddonRow[]; snapshots: Snap[]; root: string }>("/api/addons");
+      renderAddons(body.addons, body.snapshots, body.root);
+    } catch {
+      mount(addonsCard, el("p.muted", {}, "Add-ons need the server."));
+    }
+  }
+
+  function renderAddons(rows: AddonRow[], snaps: Snap[], root: string): void {
+    const status = el("span.muted", {}, "");
+    const act = async (fn: () => Promise<unknown>, label: string) => {
+      status.textContent = label + "…";
+      try { const r: any = await fn(); status.textContent = r?.reverted_to ? `reverted to ${r.reverted_to} (undo: ${r.undo_snapshot})` : r?.id ? `snapshot ${r.id} taken` : "done"; }
+      catch (error: any) { status.textContent = error?.message ?? "failed"; }
+      loadAddons();
+    };
+    mount(addonsCard,
+      ...(rows.length ? rows.flatMap((a) => [
+        el("div.row", {},
+          el("span.badge", { className: `badge ${a.enabled ? "done" : "failed"}` }, a.enabled ? "on" : "off"),
+          el("strong.mcp-name", { title: a.path }, a.name),
+          el("button", { onclick: () => act(() => post(`/api/addons/${a.name}/enabled`, { enabled: !a.enabled }), a.enabled ? "disabling" : "enabling") }, a.enabled ? "Disable" : "Enable"),
+          el("button.danger", { onclick: () => { if (confirm(`Delete add-on ${a.name}? A snapshot is taken first.`)) void act(() => fetch(`/api/addons/${a.name}`, { method: "DELETE" }).then((r) => r.json()), "deleting"); } }, "Delete")),
+        el("div.muted.mcp-detail", {}, `${a.description || "(no description)"} · ${a.skills.length} skill(s)${a.skills.length ? ": " + a.skills.join(", ") : ""}`
+          + `${a.mcp_servers.length ? " · MCP: " + a.mcp_servers.join(", ") : ""}${a.preset ? " · preset" : ""} · ${a.files.length} file(s)`),
+      ]) : [el("p.muted", {}, `No add-ons installed (${root}).`)]),
+      el("h3", {}, "Revert"),
+      el("p.muted", {}, "Snapshots hold the add-on files and the inference, engine, skill and MCP settings. "
+        + "Reverting takes a snapshot of the current state first, so it can itself be undone. "
+        + "The command line does the same: python -m seymour.revert --list | --to <id> | --base."),
+      el("div.row", {},
+        el("button", { onclick: () => act(() => post("/api/addons/snapshot", {}), "snapshotting") }, "Take a snapshot now"),
+        el("button.danger", { onclick: () => { if (confirm("Revert to base Seymour? All add-ons are removed and settings reset (a snapshot is taken first).")) void act(() => post("/api/addons/revert", { base: true }), "reverting"); } }, "Revert to base Seymour"),
+        status),
+      ...snaps.slice(0, 12).map((snap) => el("div.row", {},
+        el("code", {}, snap.id),
+        el("span.muted.grow", {}, `${new Date(snap.taken_at * 1000).toLocaleString()} · ${snap.files} file(s) · ${snap.reason}`),
+        el("button", { onclick: () => { if (confirm(`Revert to snapshot ${snap.id}?`)) void act(() => post("/api/addons/revert", { snapshot: snap.id }), "reverting"); } }, "Revert to this"))),
+      snaps.length ? null : el("p.muted", {}, "No snapshots yet."),
+    );
   }
 
   // ---- Skills (server-side, /api/skills) --------------------------------
@@ -385,13 +443,14 @@ export function show(container: HTMLElement): ViewHandle {
         input);
     };
     mount(inferenceCard,
-      el("h3", {}, "Thinking"),
-      el("p.muted", {}, "auto = each kind of run keeps its measured default "
-        + "(chat answers directly, agent steps think). on/off overrides both."),
-      el("div.pill-row", {}, ...(["auto", "on", "off"] as const).map((v) =>
+      el("h3", {}, "Effort (default for new sessions)"),
+      el("p.muted", {}, "How hard the model thinks: off = no hidden reasoning (fastest); "
+        + "low / medium / xhigh are the levels Qwen's template accepts. The composer's "
+        + "picker sets it per session; this is the starting value."),
+      el("div.pill-row", {}, ...(["off", "low", "medium", "xhigh"] as const).map((v) =>
         el("button", {
-          className: `choice${s.thinking === v ? " active" : ""}`,
-          onclick: () => change({ thinking: v }),
+          className: `choice${s.effort === v ? " active" : ""}`,
+          onclick: () => change({ effort: v }),
         }, v))),
       el("h3", {}, "Sampling"),
       ...FIELDS.map(([key, label, hint]) => numberField(key, label, hint)),

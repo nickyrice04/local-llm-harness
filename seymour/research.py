@@ -27,6 +27,7 @@ import re
 import time
 import urllib.parse
 import uuid
+from pathlib import Path
 from dataclasses import dataclass, field
 from datetime import date
 from typing import Optional
@@ -124,6 +125,14 @@ class ResearchJob:
     started: float = field(default_factory=time.monotonic)
     queries_run: int = 0             # searches actually executed
     urls_read: int = 0               # pages actually fetched
+    # Started by the deep_research TOOL (2026-09-15): the calling run
+    # delivers the report itself, so the pipeline must not also write a
+    # message into the conversation (it would appear twice).
+    deliver_message: bool = True
+    # The workspace root the run started under ("" = the default folder):
+    # the report is saved THERE, captured at start because the pipeline
+    # runs as its own task.
+    workspace_root: str = ""
 
 
 class ResearchManager:
@@ -135,15 +144,18 @@ class ResearchManager:
 
     # ------------------------------------------------------------ public api
     def start(self, question: str, session_id: str = "",
-              context: str = "") -> str:
+              context: str = "", deliver_message: bool = True) -> str:
         """Kick off a run; returns its id immediately (progress via events).
 
         `context` is an optional condensed transcript from the conversation
         that spun this run off ("yes, and bring context") — it informs the
         PLAN step but never the searches themselves (queries must stay
         focused on the question, not on chat small talk)."""
+        from seymour.tools import paths as _paths
         job = ResearchJob(id=str(uuid.uuid4()), question=question.strip(),
-                          session_id=session_id, context=context.strip())
+                          session_id=session_id, context=context.strip(),
+                          deliver_message=deliver_message,
+                          workspace_root=_paths.current_root())
         self.jobs[job.id] = job
         self._runners[job.id] = asyncio.create_task(
             self._run(job), name=f"research:{job.id[:8]}"
@@ -489,8 +501,8 @@ class ResearchManager:
         user asked for it); interrupted runs get the surviving draft;
         empty runs get an honest one-liner naming the error.
         """
-        if not job.session_id:
-            return                        # started outside any conversation
+        if not job.session_id or not job.deliver_message:
+            return                        # started outside any conversation, or by the tool
         if job.status == "declined":
             # Nothing to research: the answer IS the message. No report
             # framing, no apology for a run that never should have run.
@@ -540,7 +552,10 @@ class ResearchManager:
         # finished run's archived report.
         slug = re.sub(r"[^a-z0-9]+", "-", job.question.lower())[:48].strip("-")
         stem = f"research-{slug + '-' if slug else ''}{job.id[:8]}"
-        path = settings.workspace_dir / f"{stem}.md"
+        # The session's workspace when it has one, else the default folder
+        # (Research mode needs no directory; its reports live there).
+        root = Path(job.workspace_root) if job.workspace_root else settings.workspace_dir
+        path = root / f"{stem}.md"
         # The stats header: measured numbers, never adjectives.
         header = (
             f"# Research: {job.question}\n\n"

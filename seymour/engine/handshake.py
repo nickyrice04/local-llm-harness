@@ -204,7 +204,26 @@ async def run_handshake(engine) -> EngineCapabilities:
         measured_speedup = 0.0
         peak_busy = 0
         for attempt in range(3):
-            speedup, peak = await _attempt()
+            try:
+                speedup, peak = await _attempt()
+            except Exception as error:
+                # A server that cannot BATCH this model (measured
+                # 2026-09-15: mlx-vlm 0.6.17 has no batched sparse-
+                # attention cache for qwen4_exp — "'BatchKVCache' object
+                # has no attribute 'update_indexer'" — and a Metal
+                # address fault was seen once under the same probe on
+                # the 27B) must not fail the LOAD: it is a serial engine,
+                # which is a supported configuration, and the record says
+                # why. One more attempt in case it was transient.
+                logger.warning("handshake: overlap attempt %d raised (%s) — "
+                               "treating the engine as SERIAL for this model",
+                               attempt + 1, str(error)[:200])
+                bus.publish("engine", "handshake_note",
+                            note=f"concurrency probe failed: {str(error)[:160]}")
+                measured_speedup = max(measured_speedup, 1.0)
+                if attempt >= 1:
+                    break
+                continue
             measured_speedup = max(measured_speedup, speedup)
             peak_busy = max(peak_busy, peak)
             if peak_busy >= 2 and measured_speedup >= settings.concurrency_threshold:
@@ -298,6 +317,8 @@ async def run_handshake(engine) -> EngineCapabilities:
         mtp_enabled=mtp_enabled,
         mtp_acceptance=round(mtp_acceptance, 3),
         measured_on_battery=on_battery,
+        ple_offload=bool((props.get("ple_ssd") or {}).get("active")),
+        ple_table_gb=float((props.get("ple_ssd") or {}).get("table_gb") or 0.0),
         # An engine that knows its own label (the MLX adapter: server +
         # version + drafter) says so; llama-server is named by its build.
         engine_name=(getattr(engine, "engine_label", None)

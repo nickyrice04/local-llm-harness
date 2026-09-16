@@ -166,10 +166,14 @@ async def test_shell_keeps_cwd_and_variables_and_a_timeout_ends_the_session():
 async def test_git_tools_report_status_diffs_and_hunks():
     ws = paths.workspace()
     assert (await tools.execute("git_overview", {})).startswith("Error: the workspace is not a git repository")
-    subprocess.run(["git", "init", "-q"], cwd=ws, check=True)
+    # The tool's own resolved binary: /usr/bin/git is Xcode's shim, which
+    # refuses to run until the Xcode license is accepted (measured on this
+    # machine, 2026-09-15); the Command Line Tools git works.
+    from seymour.tools import git as git_tools
+    subprocess.run([git_tools.GIT, "init", "-q"], cwd=ws, check=True)
     (ws / "a.py").write_text("\n".join(f"line {i}" for i in range(1, 21)) + "\n")
-    subprocess.run(["git", "add", "."], cwd=ws, check=True)
-    subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "first"], cwd=ws, check=True)
+    subprocess.run([git_tools.GIT, "add", "."], cwd=ws, check=True)
+    subprocess.run([git_tools.GIT, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "first"], cwd=ws, check=True)
     lines = (ws / "a.py").read_text().splitlines()
     lines[2] = "line 3 changed"; lines[17] = "line 18 changed"
     (ws / "a.py").write_text("\n".join(lines) + "\n")
@@ -290,36 +294,17 @@ async def test_the_contract_shape_and_the_depth_guard():
         context.unscope(tokens)
 
 
-async def test_a_task_runs_a_child_to_done_and_returns_a_summary_plus_the_artifact(monkeypatch):
-    from seymour.agent import manager as manager_mod
-    from seymour.agent.discrete import discrete
-    from seymour.db import AgentStep, AgentTask, SessionLocal, init_db
-    init_db()
-    monkeypatch.setattr(manager_mod.settings, "agent_step_pause", 0.001)
-
-    class Scripted(FakeEngine):
-        def __init__(self):
-            super().__init__(delay=0.0, tokens=1)
-
-        async def _generate(self, req: GenerationRequest):
-            self.served.append(req)
-            goal = next((m["content"] for m in req.messages if str(m.get("content", "")).startswith("Your task:\n# Target")), "")
-            yield "DONE: wrote the docstring; acceptance holds." if goal else "irrelevant"
-            req.stats.update({"prompt_tokens": 1, "generated_tokens": 1, "decode_tps": 1.0, "tps_source": "engine"})
-    engine = Scripted()
-    caps = await engine.capabilities()
-    monkeypatch.setattr(runtime, "scheduler", Scheduler(engine, caps))
-    monkeypatch.setattr(runtime, "caps", caps)
-    monkeypatch.setattr(subagent, "POLL_S", 0.05)
-    out = await asyncio.wait_for(tools.execute("task", {"target": "app/x.py", "change": "add a docstring",
-                                                          "acceptance": "py_compile passes"}), 15)
-    assert out.startswith("[subagent ") and "· done ·" in out
-    assert "wrote the docstring" in out and "[full journal: .seymour/artifacts/task-" in out
-    artifact = out.split("[full journal: ")[1].split(" ")[0]
-    text = (paths.workspace() / artifact).read_text()
-    assert "# Target\napp/x.py" in text and "## Status: done" in text and "## Journal" in text
-    # The child's prompt was the contract, with the tools, at depth 1 (no session message written).
-    with SessionLocal() as db:
-        task_row = db.query(AgentTask).filter(AgentTask.goal.startswith("# Target")).one()
-        assert task_row.session_id == "" and task_row.status == "done"
-    await discrete.shutdown()
+async def test_no_agent_may_summon_agents():
+    """The overhaul's rule (2026-09-15): an agent may not spawn agents;
+    the person fills the other serving slots. The subagent tools are not
+    in the registry, no mode names them, and the module's own guard
+    still refuses at depth."""
+    from seymour import modes
+    assert "task" not in tools.TOOLS and "tasks" not in tools.TOOLS
+    assert all("task" not in m.tools and "tasks" not in m.tools for m in modes.MODES.values())
+    assert (await tools.execute("task", {"target": "x", "change": "y"})).startswith("Unknown tool: task")
+    tokens = context.scope("run-child", 1)
+    try:
+        assert (await subagent.task("x", "y", "z")).startswith("Error: a subagent may not start subagents")
+    finally:
+        context.unscope(tokens)

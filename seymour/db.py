@@ -62,6 +62,26 @@ class ChatSession(Base):
     # research run's id) — how the sidebar knows the chat is LIVE in a
     # slot right now (labels carry the job id's first 8 chars).
     job_id: Mapped[str] = mapped_column(default="")
+    # ---- The session model (2026-09-15, dsh-informed) ----------------------
+    # MODE decides the tool set (seymour/modes.py): standard | ptc |
+    # minimal | creator | chat | research. Chosen before the first message.
+    mode: Mapped[str] = mapped_column(default="standard")
+    # The WORKSPACE ROOT every tool of this session is confined to ("" =
+    # none: Standard Chat and Research need no directory at all).
+    workspace: Mapped[str] = mapped_column(default="")
+    # The PERMISSION level: read | workspace_write | full.
+    permission: Mapped[str] = mapped_column(default="workspace_write")
+    # The thinking EFFORT the model is asked for: off | low | medium | xhigh.
+    effort: Mapped[str] = mapped_column(default="medium")
+    # LOCKED once the model has produced anything: the mode (and the tool
+    # set it implies) may no longer change — switching = a new session.
+    locked: Mapped[bool] = mapped_column(default=False)
+    # The model that served this session (the Run header repeats it per
+    # run; here for the sidebar and the stats panel).
+    model_id: Mapped[str] = mapped_column(default="")
+    # The session this one was BRANCHED from (message actions → branch),
+    # and up to which message — provenance for a cold read.
+    branched_from: Mapped[str] = mapped_column(default="")
     created_at: Mapped[datetime] = mapped_column(default=utcnow)
     # onupdate=utcnow keeps this fresh automatically on every write.
     updated_at: Mapped[datetime] = mapped_column(default=utcnow, onupdate=utcnow)
@@ -89,6 +109,10 @@ class Message(Base):
     role: Mapped[str]
     # Text, not String: no length cap on a model's reply.
     content: Mapped[str] = mapped_column(Text)
+    # The run that produced an assistant message ("" for user turns and
+    # for messages older than this column): the message actions (usage,
+    # duration, rate, branch) find the run's log through it.
+    run_id: Mapped[str] = mapped_column(default="")
     created_at: Mapped[datetime] = mapped_column(default=utcnow)
 
     session: Mapped[ChatSession] = relationship(back_populates="messages")
@@ -248,7 +272,10 @@ class RunEvent(Base):
     decision — appends here as it happens, and the trace UI is a straight
     read of this table (never a parallel bookkeeping path). Types:
     "run_start" | "model_call" | "model_result" | "tool_call" |
-    "tool_result" | "repair" | "note" | "run_end".
+    "tool_result" | "repair" | "note" | "context" | "feedback" | "run_end".
+    (2026-09-15: "feedback" is the person's thumbs-up/down on the reply
+    this run produced — first-class, so a lesson distilled from it can
+    always be traced back to the run it came from.)
     """
 
     __tablename__ = "run_events"
@@ -389,6 +416,15 @@ _LATE_COLUMNS: list[tuple[str, str, str]] = [
     ("memories", "uses", "INTEGER DEFAULT 0"),
     ("sessions", "kind", "VARCHAR DEFAULT 'chat'"),
     ("sessions", "job_id", "VARCHAR DEFAULT ''"),
+    # The session model (2026-09-15).
+    ("sessions", "mode", "VARCHAR DEFAULT 'standard'"),
+    ("sessions", "workspace", "VARCHAR DEFAULT ''"),
+    ("sessions", "permission", "VARCHAR DEFAULT 'workspace_write'"),
+    ("sessions", "effort", "VARCHAR DEFAULT 'medium'"),
+    ("sessions", "locked", "BOOLEAN DEFAULT 0"),
+    ("sessions", "model_id", "VARCHAR DEFAULT ''"),
+    ("sessions", "branched_from", "VARCHAR DEFAULT ''"),
+    ("messages", "run_id", "VARCHAR DEFAULT ''"),
 ]
 
 

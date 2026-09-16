@@ -23,7 +23,7 @@ import * as agent from "./views/agent";
 import * as primary from "./views/primary";
 import * as research from "./views/research";
 import * as models from "./views/models";
-import * as runs from "./views/runs";
+import * as trajectory from "./views/trajectory";
 import * as memory from "./views/memory";
 import * as gallery from "./views/gallery";
 import * as soul from "./views/soul";
@@ -60,9 +60,9 @@ const sessionsBox = document.getElementById("sessions")!;
 /** view name → its factory. Each returns a handle for teardown. */
 const VIEWS: Record<string, () => ViewHandle> = {
   chat: () => chat.show(viewRoot),
-  // The trace tab (replaced the old Agent organizer: with the mode
-  // collapse there are no "agent tasks", only runs that used tools).
-  runs: () => runs.show(viewRoot),
+  // The Trajectory tab (2026-09-15: the Runs trace and the session's
+  // story merged into one view — every step, in order, with a timeline).
+  trajectory: () => trajectory.show(viewRoot),
   agent: () => agent.show(viewRoot),
   primary: () => primary.show(viewRoot),
   research: () => research.show(viewRoot),
@@ -101,7 +101,7 @@ export function show(name: string): void {
 // product story: talk → discrete work → runs → the continuous seat →
 // everything that supports them.
 const NAV: [string, string][] = [
-  ["chat", "Chat"], ["runs", "Runs"], ["research", "Research"],
+  ["chat", "Chat"], ["trajectory", "Trajectory"], ["research", "Research"],
   ["primary", "Primary"], ["models", "Models"], ["memory", "Memory"],
   ["gallery", "Gallery"], ["soul", "Soul"], ["settings", "Settings"],
 ];
@@ -110,22 +110,16 @@ for (const [name, label] of NAV) {
   const button = document.createElement("button");
   button.className = "nav-btn";
   button.dataset.view = name;
-  // Runs reuses the wrench (tool work is what a traced run mostly is).
-  button.append(icon(name === "runs" ? "agent" : name), label);
+  // Trajectory reuses the wrench (tool work is what a traced run mostly is).
+  button.append(icon(name === "trajectory" ? "agent" : name), label);
   button.onclick = () => show(name);
   navBox.append(button);
-  if (name === "runs") {
-    // Code is a PANE, not a view: toggling it never calls show(), so the
-    // chat (and any run it is streaming) stays exactly where it is.
-    const code = document.createElement("button");
-    code.className = "nav-btn";
-    code.dataset.view = "code";
-    code.append(icon("code"), "Code");
-    code.onclick = () => toggleCode();
-    navBox.append(code);
-  }
 }
+// The Files panel (code.ts) is a PANE beside the view, toggled from the
+// session header — it follows the session's workspace, so it has no nav
+// button of its own any more (2026-09-15).
 initCodePane(document.getElementById("code-pane")!);
+void toggleCode;
 
 // The conversation rail: every conversation, on every view (it mounts
 // once and lives for the app's lifetime — see sessions.ts).

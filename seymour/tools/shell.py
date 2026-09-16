@@ -72,13 +72,32 @@ class ExecResult:
     sandboxed: bool
 
 
-def _profile_text(workspace: Path) -> str:
+def _profile_text(workspace: Path, permission: str = "workspace_write") -> str:
     """The sandbox profile for one run. Written fresh per call because it
     embeds absolute paths; later rules override earlier ones, which is
-    how the secret-folder denies sit on top of the blanket read allow."""
+    how the secret-folder denies sit on top of the blanket read allow.
+
+    The session's PERMISSION level shapes it (2026-09-15, enforced here,
+    not merely displayed):
+      workspace_write  writes only inside the workspace, no network
+      full             writes anywhere under the home folder (the
+                       secret folders stay denied for reading AND
+                       writing), network allowed
+    A read-only session never reaches a command at all (tools.execute
+    refuses exec-tier tools below workspace_write), so there is no
+    profile for it."""
     home = Path.home()
     denies = "\n".join(
         f'(deny file-read* (subpath "{(home / d)}"))' for d in SECRET_HOME_DIRS)
+    if permission == "full":
+        write_scope = f'(allow file-write* (subpath "{home}"))\n' + "\n".join(
+            f'(deny file-write* (subpath "{(home / d)}"))' for d in SECRET_HOME_DIRS)
+        # /tmp too: installers and build tools expect it.
+        write_scope += '\n(allow file-write* (subpath "/private/tmp"))\n(allow file-write* (subpath "/tmp"))'
+        network = "(allow network*)"
+    else:
+        write_scope = f'(allow file-write* (subpath "{workspace}"))'
+        network = "(deny network*)"
     return f"""(version 1)
 (deny default)
 (allow process*)
@@ -88,11 +107,17 @@ def _profile_text(workspace: Path) -> str:
 (allow ipc-posix*)
 (allow file-read*)
 {denies}
-(allow file-write* (subpath "{workspace}"))
+{write_scope}
 (allow file-write* (literal "/dev/null"))
 (allow file-write* (regex #"^/dev/tty"))
-(deny network*)
+{network}
 """
+
+
+def _permission_level() -> str:
+    """The calling run's permission level (tools/context.py)."""
+    from seymour.tools import context as _ctx
+    return _ctx.permission.get()
 
 
 def _child_env(workspace: Path) -> dict:
@@ -123,7 +148,7 @@ async def run(command: str, timeout_s: int = DEFAULT_TIMEOUT_S) -> ExecResult:
         # The profile lives in the scratch dir (inside the sandbox — the
         # child may not write it, but it never needs to).
         profile_path = paths.scratch_dir() / f"profile-{uuid.uuid4().hex[:8]}.sb"
-        profile_path.write_text(_profile_text(workspace), encoding="utf-8")
+        profile_path.write_text(_profile_text(workspace, _permission_level()), encoding="utf-8")
         argv = [SANDBOX_EXEC, "-f", str(profile_path), *argv]
 
     started = time.monotonic()
@@ -224,6 +249,8 @@ def render(result: ExecResult) -> str:
     if not result.sandboxed:
         lines.append("[WARNING: sandbox-exec is unavailable — this command "
                      "ran UNCONFINED]")
+    elif _permission_level() == "full":
+        lines.append("[full access: writes allowed under your home folder, network allowed]")
     lines.append(result.output.rstrip() if result.output.strip() else "(no output)")
     return "\n".join(lines)
 
@@ -318,7 +345,7 @@ async def _open_session(run: str) -> ShellSession:
     sandboxed = bool(SANDBOX_EXEC)
     if sandboxed:
         profile_path = paths.scratch_dir() / f"shell-profile-{uuid.uuid4().hex[:8]}.sb"
-        profile_path.write_text(_profile_text(workspace), encoding="utf-8")
+        profile_path.write_text(_profile_text(workspace, _permission_level()), encoding="utf-8")
         argv = [SANDBOX_EXEC, "-f", str(profile_path), *argv]
     proc = await asyncio.create_subprocess_exec(
         *argv, cwd=str(workspace), env=_child_env(workspace),
