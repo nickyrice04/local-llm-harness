@@ -68,6 +68,11 @@ async def main() -> None:
                             if ttft_wall is None:
                                 ttft_wall = round(time.monotonic() - started, 1)
                             final += frame["delta"]
+                        if "replace" in frame:
+                            # The executor trims a call it executed out of the
+                            # visible text (and the UI honours it): _final.md
+                            # must be what the person SAW, not the raw deltas.
+                            final = frame["replace"]
                         if "error" in frame:
                             status = "failed" if frame["error"] != "stopped" else "cancelled"
                             print(f"[{time.monotonic()-started:6.1f}s] error frame: {frame['error']}", flush=True)

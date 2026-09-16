@@ -1,0 +1,201 @@
+{
+  "date": "2026-09-16",
+  "run": "overhaul2 third full run (re-run for three.js after the third-dialect fix)",
+  "rubric": "10 = what the Claude Code harness would deliver driving this same local model; 7 = correct and clean, visibly machine-made; 4 = content right, presentation not; 1 = broken or empty. Harness graded, not model prose.",
+  "common": {
+    "model_id": "Qwen3.8-Flash-Next-4bit",
+    "model_source": "mlx-community",
+    "engine_name": "mlx-vlm 0.7.1 · n-gram table on SSD",
+    "engine_url": "http://127.0.0.1:8082",
+    "ple_offload": true,
+    "ple_offload_note": "29.8 GB n-gram table on SSD",
+    "quant": "mixed affine — 258 modules 4-bit group 32, 192 modules 8-bit group 64 (Models/Qwen3.8-Flash-Next-4bit/config.json)",
+    "effort": "medium",
+    "effort_note": "thinking ON and unbounded on mlx-vlm; low/medium/xhigh are the same level (NOTES.md, ROADMAP #11)",
+    "permission": "workspace_write",
+    "mode": "standard",
+    "sampling": {"temperature": 0.7, "top_p": 0.8, "top_k": 20, "min_p": 0.0, "repeat_penalty": 1.0, "presence_penalty": 0.0, "effort": "medium", "reasoning_budget": -1, "max_tokens": 8192, "history_tokens": 24000},
+    "power": "AC",
+    "machine": "M5 Max 128 GB",
+    "cache_note": "cache hit 0% on every run (ROADMAP #9); TTFT includes a full re-prefill per round plus thinking"
+  },
+  "tasks": [
+    {
+      "task": "xlsx",
+      "score": 7,
+      "status": "done",
+      "seconds": 721.3,
+      "tool_calls": 21,
+      "tool_names": ["list_files", "read_file", "todo_write", "use_skill", "run_command", "todo_write", "write_file", "edit_lines", "run_command", "read_file", "edit_lines", "run_command", "todo_write", "verify_file", "run_command", "run_command", "run_command", "run_command", "run_command", "todo_write", "verify_file"],
+      "steps": 24,
+      "tps": 35.8,
+      "ttft_s": 12.81,
+      "llm_s": 715.43,
+      "tool_s": 5.62,
+      "tokens": {"uncached_input": 306239, "cached_input": 0, "output": 15696, "cache_hit": 0.0, "total": 321935, "measured_rounds": 24},
+      "reasoning_chars": 28640,
+      "reasoning_rounds": 5,
+      "repairs": 0,
+      "notes": ["budget spent thinking", "approval requested", "approval granted", "intent nudge"],
+      "outputs": ["sales_clean.xlsx", "build_clean.py"],
+      "evidence": [
+        "3 sheets (data 18 rows / summary 36 formulas + 1 chart / notes 11 rows); SUMIF/COUNTIF/SUMIFS recalc in LibreOffice: East 6,025.50, North 5,634.75, grand total 23,090.25 in both blocks",
+        "sheet-01.png: ISO dates, #,##0.00 amounts, tinted header, month helper column",
+        "sheet-02.png: both Total cells render as ### (column B default width; only A widened, build_clean.py:196); bar chart y-axis starts at 5,100; chart runs off the printed page",
+        "reply: per-fix row-count table, verification described, blank-row judgment call flagged",
+        "harness: verify_file x2 (recalc PASS), recovered from one capped-thinking round and one intent nudge"
+      ],
+      "claude_code_would": "render the summary sheet and look before saying verified; set column widths and y_axis.scaling.min = 0",
+      "model_id": "Qwen3.8-Flash-Next-4bit", "engine_name": "mlx-vlm 0.7.1 · n-gram table on SSD", "engine_url": "http://127.0.0.1:8082", "ple_offload": true,
+      "quant": "mixed affine — 258 modules 4-bit g32, 192 modules 8-bit g64", "effort": "medium", "permission": "workspace_write", "mode": "standard",
+      "sampling": {"temperature": 0.7, "top_p": 0.8, "top_k": 20, "min_p": 0.0, "repeat_penalty": 1.0, "presence_penalty": 0.0, "max_tokens": 8192, "history_tokens": 24000}, "power": "AC"
+    },
+    {
+      "task": "pptx",
+      "score": 7,
+      "status": "done",
+      "seconds": 866.2,
+      "tool_calls": 27,
+      "tool_names": ["read_file", "read_file", "read_file", "use_skill", "todo_write", "run_command", "todo_write", "write_file", "run_command", "verify_file", "run_command", "read_image", "run_command", "edit_lines", "read_file", "read_file", "edit_lines", "edit_lines", "run_command", "edit_lines", "edit_lines", "run_command", "read_file", "edit_lines", "run_command", "verify_file", "todo_write"],
+      "steps": 29,
+      "tps": 36.3,
+      "ttft_s": 14.58,
+      "llm_s": 849.18,
+      "tool_s": 16.8,
+      "tokens": {"uncached_input": 373761, "cached_input": 0, "output": 17440, "cache_hit": 0.0, "total": 391201, "measured_rounds": 29},
+      "reasoning_chars": 29488,
+      "reasoning_rounds": 7,
+      "repairs": 0,
+      "notes": ["approval requested", "approval granted", "budget spent thinking"],
+      "outputs": ["board_update.pptx", "make_deck.py", "_chart_customers.png", "_chart_dip.png", "_chart_margins.png"],
+      "evidence": [
+        "contact.png: 6 slides 13.33x7.5in, blank layouts, one palette (#1F2937/#FAFAF7/#0E7C86), 32/18/12 pt, notes on all 6 (138-298 chars), 0 overflow, 0 empty placeholders",
+        "slide 2: native column chart from quarterly.csv; slides 3-5: matplotlib PNG pictures",
+        "slide-03.png: x-axis caption 'Customers (hundreds) — right axis' while the right axis is 'Net margin %' and the customers line has no scale; slide 4 repeats the pattern with 'Revenue $M'",
+        "_final_as_seen.md: no raw call; two interstitial lines before the summary (honest process prose, Claude Code shows the same kind); says 'this model has no vision' although read_image was called on a VLM engine",
+        "harness: verify_file x2, fixed a title overflow itself, recovered from one capped-thinking round"
+      ],
+      "claude_code_would": "open the rendered slides, catch the mislabelled dual-axis charts, lead with the result",
+      "model_id": "Qwen3.8-Flash-Next-4bit", "engine_name": "mlx-vlm 0.7.1 · n-gram table on SSD", "engine_url": "http://127.0.0.1:8082", "ple_offload": true,
+      "quant": "mixed affine — 258 modules 4-bit g32, 192 modules 8-bit g64", "effort": "medium", "permission": "workspace_write", "mode": "standard",
+      "sampling": {"temperature": 0.7, "top_p": 0.8, "top_k": 20, "min_p": 0.0, "repeat_penalty": 1.0, "presence_penalty": 0.0, "max_tokens": 8192, "history_tokens": 24000}, "power": "AC"
+    },
+    {
+      "task": "python",
+      "score": 8,
+      "status": "done",
+      "seconds": 942.4,
+      "tool_calls": 23,
+      "tool_names": ["todo_write", "run_command", "todo_write", "write_file", "replace_in_file", "append_file", "write_file", "run_command", "edit_lines", "read_file", "edit_lines", "read_file", "edit_lines", "run_command", "run_command", "run_command", "edit_lines", "read_file", "read_file", "write_file", "run_command", "run_command", "todo_write"],
+      "steps": 25,
+      "tps": 36.5,
+      "ttft_s": 26.91,
+      "llm_s": 940.34,
+      "tool_s": 1.78,
+      "tokens": {"uncached_input": 305347, "cached_input": 0, "output": 23879, "cache_hit": 0.0, "total": 329226, "measured_rounds": 25},
+      "reasoning_chars": 52748,
+      "reasoning_rounds": 25,
+      "repairs": 1,
+      "notes": ["approval requested", "approval granted"],
+      "outputs": ["stats.py", "test_stats.py"],
+      "evidence": [
+        "pytest exit 0: '26 passed in 0.19s'; CLI on sample.csv prints mean 25/45, median 25/45, sample stdev 12.9099 = expected_for_sample.stdev_sample",
+        "stats.py stdlib only (argparse/csv/statistics), dataclass ColumnStats, parse_number/read_csv/summarize/format_table/main, exit codes 0/1/2",
+        "model re-read its tests, called two sloppy and tightened them before declaring done",
+        "reply opens with blank lines and progress prose before the bold result; pytest tail summarised not quoted",
+        "harness: 1 repair of '<tool_call><parameter=write_file></invoke>'; thinking on for all 25 rounds (no cap hit) -> 15.7 min, TTFT 26.9 s"
+      ],
+      "claude_code_would": "finish in a handful of rounds, quote the pytest line once, one clean summary",
+      "model_id": "Qwen3.8-Flash-Next-4bit", "engine_name": "mlx-vlm 0.7.1 · n-gram table on SSD", "engine_url": "http://127.0.0.1:8082", "ple_offload": true,
+      "quant": "mixed affine — 258 modules 4-bit g32, 192 modules 8-bit g64", "effort": "medium", "permission": "workspace_write", "mode": "standard",
+      "sampling": {"temperature": 0.7, "top_p": 0.8, "top_k": 20, "min_p": 0.0, "repeat_penalty": 1.0, "presence_penalty": 0.0, "max_tokens": 8192, "history_tokens": 24000}, "power": "AC"
+    },
+    {
+      "task": "threejs",
+      "score": 3,
+      "status": "timeout",
+      "seconds": 1800.4,
+      "tool_calls": 35,
+      "tool_names": ["run_command", "run_command", "run_command", "write_file", "run_command", "check_page", "write_file", "check_page", "check_page", "check_page", "check_page", "check_page", "check_page", "check_page", "check_page", "check_page", "check_page", "run_command", "check_page", "write_file", "check_page", "check_page", "verify_file", "run_command", "run_command", "check_page", "run_command", "check_page", "check_page", "check_page", "check_page", "check_page", "check_page", "check_page", "check_page"],
+      "tool_name_counts": {"check_page": 23, "run_command": 8, "write_file": 3, "verify_file": 1},
+      "steps": 37,
+      "tps": 35.9,
+      "ttft_s": 18.05,
+      "llm_s": 1347.43,
+      "tool_s": 424.25,
+      "tokens": {"uncached_input": 702401, "cached_input": 0, "output": 25646, "cache_hit": 0.0, "total": 728047, "measured_rounds": 36},
+      "reasoning_chars": 26767,
+      "reasoning_rounds": 1,
+      "repairs": 0,
+      "notes": ["budget spent thinking", "approval requested", "approval granted", "stopped by the person (driver timeout at 1800.3 s, partial check_page call)"],
+      "outputs": ["planet.html"],
+      "evidence": [
+        "planet.html 11,976 bytes, one inline script, 0 network URLs, raw WebGL (no three.js), meta viewport, HUD, #toggle button + D key, pointer drag orbit + wheel zoom",
+        "Playwright: no page errors, no horizontal scroll at 1440/1024/375, toggle flips Night<->Day at every width",
+        "load-1024x768.png / load-375x812.png: sphere renders with a sawtooth silhouette and shattered continent shards (index/winding error); toggled-*.png: lighting changes to a cyan day-lit crescent with a jagged terminator",
+        "load-1440x900.png: empty canvas; toggled-1440x900.png white with a broken-image glyph (probe CONTEXT_LOST) — 1440 unverified",
+        "stored reply is one sentence; 23 consecutive check_page probes answered 'the page never reported within the window' though the page runs — verifier loop until the driver cancelled"
+      ],
+      "claude_code_would": "open the page once, see the torn sphere, fix the index buffer, stop after one green check; with a probe that never returns, say so and ship with a caveat",
+      "model_id": "Qwen3.8-Flash-Next-4bit", "engine_name": "mlx-vlm 0.7.1 · n-gram table on SSD", "engine_url": "http://127.0.0.1:8082", "ple_offload": true,
+      "quant": "mixed affine — 258 modules 4-bit g32, 192 modules 8-bit g64", "effort": "medium", "permission": "workspace_write", "mode": "standard",
+      "sampling": {"temperature": 0.7, "top_p": 0.8, "top_k": 20, "min_p": 0.0, "repeat_penalty": 1.0, "presence_penalty": 0.0, "max_tokens": 8192, "history_tokens": 24000}, "power": "AC"
+    }
+  ],
+  "harness": {
+    "recoveries_seen": ["budget spent thinking -> thinking off (xlsx, pptx, threejs; ROADMAP #11)", "intent nudge produced a call (xlsx)", "dialect repair in one round (python)", "approvals granted and logged as NOTE rows (all)"],
+    "defects_seen": [
+      "check_page false negatives: 23 consecutive 'never reported within the window' for a running page; run ended without a reply (threejs)",
+      "timeout path stores only the first visible sentence as the reply",
+      "verify_file PASS is recalc/geometry only; ### cells, a 5,100 axis baseline and mislabelled axes all pass (xlsx, pptx)",
+      "model claims no vision while read_image exists on a VLM engine (pptx)"
+    ],
+    "known_costs": ["cache hit 0% every run (ROADMAP #9)", "unbounded thinking at medium on mlx-vlm, one 8,192-token round burned per task (ROADMAP #11)"],
+    "run_history": [
+      {"run": 1, "folder": "evals/results/overhaul2-tasks-before-fix/", "outcome": "two tasks ended after one round with zero tools, effort silently off; five harness defects fixed (NOTES.md 2026-09-16)"},
+      {"run": 2, "folder": "evals/results/overhaul2-tasks-run2/", "outcome": "pptx deck lost to a cap-truncated call after 26k chars of thinking; fixed (calls after prose buffered as calls; thinking off after a cap cut)"},
+      {"run": 3, "folder": "evals/results/overhaul2-tasks-run3-threejs-failed/", "outcome": "three.js died on a third dialect collision (<function=tool_call> around JSON); fixed; re-run graded here with 0 repairs"}
+    ]
+  },
+  "ui": {
+    "reviewed_at": "http://localhost:8765, 1024x768 dark, plus 375x812; session fb7dfc02-8e09-4b28-9738-04f1a66e20bd for numbers",
+    "numbers_trace_to_api": true,
+    "surfaces": {
+      "01_composer": {"verdict": "matches", "evidence": "mode first, workspace second, attach/permission/model+effort/ring/send, no +; Stop also rendered on every session (fix 1)"},
+      "02_mode_menu": {"verdict": "matches", "evidence": "six modes with descriptions, check on current, 'Needs no workspace.' on Standard Chat/Research; no-workspace reason line not observed"},
+      "03_at_menu": {"verdict": "matches", "evidence": "arrows move, Tab enters .dsh-web/, Left goes up, Enter inserts (dispatched), Escape closes; sessions rows lacked a header (fix 5)"},
+      "04_session_view": {"verdict": "matches", "evidence": "copy/thumbs/branch/usage 107K tok/ran for 3m48s/03:47 AM; mode+workspace locked with reason on mode only (fix 7)"},
+      "05_session_statistics": {"verdict": "matches", "evidence": "3m44s/4.0s/8.6s/35.9 tok/s = llm_s 224.11, tool_s 3.97, ttft_s 8.62, tps 35.9"},
+      "06_token_usage": {"verdict": "matches", "evidence": "106,929/0%/102,598/0/4,331 + 12 rounds = tokens.*, measured_rounds"},
+      "07_files_panel": {"verdict": "partial (fixed today)", "evidence": "label stale, tree hidden behind placeholder, 12px overflow at 1024"},
+      "08_trajectory": {"verdict": "matches (richer)", "evidence": "Input/Model/Tools lanes 1/12/8, 53 typed rows, search, export; clean at 375px"},
+      "09_context_ring": {"verdict": "matches (honest)", "evidence": "4% ~11K/250K, system ~4.0K (est.) since system_measured=false, tools ~2.9K, messages ~4.1K"}
+    },
+    "fixes_applied_today": [
+      "1 .send-btn[hidden] rule: Stop/Send exclusive",
+      "2 phone layout with the code pane open (one-row nav, 58% chat share)",
+      "3 Files tab label refresh + tree by default",
+      "4 ARIA labels/roles on pickers, menus, icon buttons",
+      "5 @ menu Sessions group with cap, no 'up a level' at root",
+      "6 model-name truncation and strip wrapping",
+      "7 locked-workspace reason"
+    ],
+    "fixes_roadmap_12": [
+      "8 mobile nav height (partly covered by one-row nav)",
+      "9 sidebar session search/grouping (150+ rows, duplicate titles)",
+      "10 session id in the URL",
+      "11 live prefers-color-scheme change not applied (theme.ts:140)",
+      "12 new session inherits last mode (Creator) instead of Standard"
+    ],
+    "not_verified": ["native Return/Backspace from automation", "no-workspace disabled state in mode menu", "light theme", "/help, feedback, branch clicks", "live-run surfaces (approval card, streaming, Stop)"]
+  },
+  "next_fixes_ranked": [
+    "check_page false negatives + cap identical verifier verdicts + surface last file on cancel",
+    "verify_file should look at rendered PNGs via read_image with a checklist",
+    "bound first-round thinking (ROADMAP #11)",
+    "prompt cache (ROADMAP #9)",
+    "reply shape: result first, interstitials collapsed, verifier line quoted",
+    "read_image description: engine is a VLM, renders exist in .seymour/artifacts/render/",
+    "UI ROADMAP #12 items 8-12, sidebar search first"
+  ]
+}

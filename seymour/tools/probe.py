@@ -193,6 +193,22 @@ async def check_page(path: str, seconds: str | int = "", interact: str = "") -> 
     return report + f"\n\n[interaction] verdict: {verdict}\n{text}"
 
 
+def probe_url(rel: str, probe_id: str) -> str:
+    """The URL the open tab loads in its probe iframe. It names the
+    SESSION's workspace root when that is not the default folder: the
+    file route resolves `path` against the default otherwise, and a page
+    in a session workspace 404s there — measured 2026-09-16, when every
+    one of a three.js run's 23 check_page calls answered "the page never
+    reported within the window" while the page ran fine in Playwright,
+    and the run spent its whole budget in that verify loop."""
+    from urllib.parse import quote
+    url = f"/api/workspace/file?path={quote(rel, safe='/')}&probe={probe_id}"
+    root = paths.current_root()                      # "" for the default folder
+    if root:
+        url += f"&root={quote(root, safe='')}"
+    return url
+
+
 async def _check_page_load(path: str, target, seconds: str | int = "") -> str:
     """The load-time check (the original check_page body)."""
     try:
@@ -214,7 +230,7 @@ async def _check_page_load(path: str, target, seconds: str | int = "") -> str:
     _pending_paths[probe_id] = rel
     try:
         bus.publish("workspace", "probe", id=probe_id, path=rel, seconds=window,
-                    url=f"/api/workspace/file?path={rel}&probe={probe_id}")
+                    url=probe_url(rel, probe_id))
         report = await asyncio.wait_for(fut, timeout=window + 12)
     except asyncio.TimeoutError:
         return (f"check_page timed out: the open Seymour tab did not report within {window + 12}s "

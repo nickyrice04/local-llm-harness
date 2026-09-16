@@ -18,6 +18,10 @@
   shows a card for it instead of the raw call text, and a call the reply
   cap cut off gets the "write it in parts" retry instead of ending the
   run with nothing written.
+- **check_page works in a session workspace again.** The hidden probe
+  loaded the page from the default folder, so every check of a page in a
+  chosen workspace "never reported"; the probe now names the session's
+  folder.
 - **tok/s on the status strip is the engine's measured decode rate**,
   weighted by tokens; the old estimate read hundreds of tok/s on runs that
   thought for minutes before their first visible token.

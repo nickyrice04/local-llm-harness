@@ -1,0 +1,289 @@
+{
+ "id": "6e11d8c3-e337-4471-9b54-34f4df3adb3f",
+ "session_id": "5ac97404-34cd-4c74-9284-86a209f0db08",
+ "preset": "chat",
+ "status": "done",
+ "stats": {
+  "tool_calls": 2,
+  "rounds": 3,
+  "visible_chars": 165,
+  "seconds": 39.36,
+  "tokens_prompt": 4601,
+  "tokens_cached": 8645,
+  "tokens_generated": 1137,
+  "ttft_s": 28.92,
+  "context": {
+   "spills": 0,
+   "spilled_chars": 0,
+   "prunes": 0,
+   "pruned_chars": 0,
+   "compactions": 0,
+   "compacted_messages": 0,
+   "peak_tokens": 4627
+  },
+  "cache_hit_mean": null,
+  "cache_hit_min": null
+ },
+ "created_at": "2026-09-16T19:08:04.924827",
+ "events": [
+  {
+   "seq": 1,
+   "type": "run_start",
+   "at": "2026-09-16T19:08:04.926454",
+   "data": {
+    "preset": "chat",
+    "tool_scope": "full",
+    "thinking": true,
+    "max_tool_calls": 60,
+    "message": "Write hello.py that prints \"hello from seymour\" and the sum of the first ten primes, run it, and tell me the exact output.\n",
+    "inference": {
+     "temperature": 0.7,
+     "top_p": 0.8,
+     "top_k": 20,
+     "min_p": 0.0,
+     "repeat_penalty": 1.0,
+     "presence_penalty": 0.0,
+     "effort": "medium",
+     "reasoning_budget": -1,
+     "max_tokens": 8192,
+     "history_tokens": 24000,
+     "thinking_effective": true
+    },
+    "mode": "standard",
+    "permission": "workspace_write",
+    "effort": "medium",
+    "workspace": "/Users/nickyrice/Documents/seymour-guide/seymour/evals/results/overhaul2-tasks/_regress27b",
+    "model_id": "Qwen3.8-27B-8bit",
+    "engine": "mlx-vlm 0.7.1 + MTP drafter",
+    "context_window": 250000,
+    "system_tokens": 4008,
+    "system_tokens_measured": false,
+    "tools_tokens": 2923,
+    "goal": ""
+   }
+  },
+  {
+   "seq": 2,
+   "type": "model_call",
+   "at": "2026-09-16T19:08:04.926987",
+   "data": {
+    "round": 1,
+    "messages": 5,
+    "max_tokens": 8192,
+    "thinking": true,
+    "prompt_tokens_est": 4284
+   }
+  },
+  {
+   "seq": 3,
+   "type": "model_result",
+   "at": "2026-09-16T19:08:37.337345",
+   "data": {
+    "round": 1,
+    "seconds": 32.41,
+    "visible_chars": 0,
+    "withheld": true,
+    "ttft_s": 28.92,
+    "messages_tokens_est": 4284,
+    "reasoning_chars": 2731,
+    "stats": {
+     "thinking_field": "reasoning_content",
+     "reasoning_chars": 2731,
+     "last_activity": 178593.932458458,
+     "prompt_tokens": 4190,
+     "generated_tokens": 936,
+     "prefill_tps": 755.300578594845,
+     "decode_tps": 34.847566093745925,
+     "tps_source": "engine",
+     "draft_n": 722,
+     "draft_n_accepted": 574,
+     "cached_tokens": 0
+    }
+   }
+  },
+  {
+   "seq": 4,
+   "type": "note",
+   "at": "2026-09-16T19:08:37.337954",
+   "data": {
+    "what": "approval requested",
+    "tool": "write_file",
+    "args": {
+     "path": "hello.py",
+     "content": "def is_prime(n):\n    if n < 2:\n        return False\n    for i in range(2, int(n ** 0.5) + 1):\n        if n % i == 0:\n            return False\n    return True\n\nprimes = []\nn = 2\nwhile len(primes) < 10:\n    if is_prime(n):\n        primes.append(n)\n    n += 1\n\nprint(\"hello from seymour\")\nprint(sum(primes))"
+    }
+   }
+  },
+  {
+   "seq": 5,
+   "type": "note",
+   "at": "2026-09-16T19:08:37.377901",
+   "data": {
+    "what": "approval granted",
+    "tool": "write_file"
+   }
+  },
+  {
+   "seq": 6,
+   "type": "tool_call",
+   "at": "2026-09-16T19:08:37.378314",
+   "data": {
+    "tool": "write_file",
+    "args": {
+     "path": "hello.py",
+     "content": "def is_prime(n):\n    if n < 2:\n        return False\n    for i in range(2, int(n ** 0.5) + 1):\n        if n % i == 0:\n            return False\n    return True\n\nprimes = []\nn = 2\nwhile len(primes) < 10:\n    if is_prime(n):\n        primes.append(n)\n    n += 1\n\nprint(\"hello from seymour\")\nprint(sum(primes))"
+    },
+    "raw": "\n\n{\"tool\": \"write_file\", \"args\": {\"path\": \"hello.py\"}}\n```python\ndef is_prime(n):\n    if n < 2:\n        return False\n    for i in range(2, int(n ** 0.5) + 1):\n        if n % i == 0:\n            return False\n    return True\n\nprimes = []\nn = 2\nwhile len(primes) < 10:\n    if is_prime(n):\n        primes.append(n)\n    n += 1\n\nprint(\"hello from seymour\")\nprint(sum(primes))\n```"
+   }
+  },
+  {
+   "seq": 7,
+   "type": "auto_check",
+   "at": "2026-09-16T19:08:37.409885",
+   "data": {
+    "path": "hello.py",
+    "kind": "py_compile",
+    "verdict": "PASS"
+   }
+  },
+  {
+   "seq": 8,
+   "type": "tool_result",
+   "at": "2026-09-16T19:08:37.410131",
+   "data": {
+    "tool": "write_file",
+    "seconds": 0.03,
+    "is_error": false,
+    "result": "[hello.py#5574] created \u2014 17 lines, 304 bytes.\n\n[auto-check hello.py] compiles."
+   }
+  },
+  {
+   "seq": 9,
+   "type": "model_call",
+   "at": "2026-09-16T19:08:37.410585",
+   "data": {
+    "round": 2,
+    "messages": 7,
+    "max_tokens": 8192,
+    "thinking": true,
+    "prompt_tokens_est": 4498
+   }
+  },
+  {
+   "seq": 10,
+   "type": "model_result",
+   "at": "2026-09-16T19:08:39.265726",
+   "data": {
+    "round": 2,
+    "seconds": 1.85,
+    "visible_chars": 0,
+    "withheld": true,
+    "ttft_s": 1.28,
+    "messages_tokens_est": 4498,
+    "reasoning_chars": 83,
+    "stats": {
+     "thinking_field": "reasoning_content",
+     "reasoning_chars": 83,
+     "last_activity": 178595.861658958,
+     "prompt_tokens": 268,
+     "generated_tokens": 42,
+     "prefill_tps": 485.5305184476573,
+     "decode_tps": 34.8129879186351,
+     "tps_source": "engine",
+     "draft_n": 32,
+     "draft_n_accepted": 25,
+     "cached_tokens": 4189
+    }
+   }
+  },
+  {
+   "seq": 11,
+   "type": "tool_call",
+   "at": "2026-09-16T19:08:39.266177",
+   "data": {
+    "tool": "run_command",
+    "args": {
+     "command": "python3 hello.py"
+    },
+    "raw": "\n\n{\"tool\": \"run_command\", \"args\": {\"command\": \"python3 hello.py\"}}"
+   }
+  },
+  {
+   "seq": 12,
+   "type": "tool_result",
+   "at": "2026-09-16T19:08:39.292489",
+   "data": {
+    "tool": "run_command",
+    "seconds": 0.03,
+    "is_error": false,
+    "result": "[exit code 0 (0.03s)]\nhello from seymour\n129"
+   }
+  },
+  {
+   "seq": 13,
+   "type": "model_call",
+   "at": "2026-09-16T19:08:39.292889",
+   "data": {
+    "round": 3,
+    "messages": 9,
+    "max_tokens": 8192,
+    "thinking": true,
+    "prompt_tokens_est": 4627
+   }
+  },
+  {
+   "seq": 14,
+   "type": "model_result",
+   "at": "2026-09-16T19:08:44.284364",
+   "data": {
+    "round": 3,
+    "seconds": 4.99,
+    "visible_chars": 165,
+    "withheld": false,
+    "ttft_s": 2.93,
+    "messages_tokens_est": 4627,
+    "reasoning_chars": 192,
+    "stats": {
+     "thinking_field": "reasoning_content",
+     "reasoning_chars": 192,
+     "last_activity": 178600.879525958,
+     "prompt_tokens": 143,
+     "generated_tokens": 159,
+     "prefill_tps": 382.59236013220374,
+     "decode_tps": 34.541881687482736,
+     "tps_source": "engine",
+     "draft_n": 122,
+     "draft_n_accepted": 97,
+     "cached_tokens": 4456
+    }
+   }
+  },
+  {
+   "seq": 15,
+   "type": "run_end",
+   "at": "2026-09-16T19:08:44.286066",
+   "data": {
+    "status": "done",
+    "tool_calls": 2,
+    "rounds": 3,
+    "visible_chars": 165,
+    "seconds": 39.36,
+    "tokens_prompt": 4601,
+    "tokens_cached": 8645,
+    "tokens_generated": 1137,
+    "ttft_s": 28.92,
+    "context": {
+     "spills": 0,
+     "spilled_chars": 0,
+     "prunes": 0,
+     "pruned_chars": 0,
+     "compactions": 0,
+     "compacted_messages": 0,
+     "peak_tokens": 4627
+    },
+    "cache_hit_mean": null,
+    "cache_hit_min": null
+   }
+  }
+ ]
+}

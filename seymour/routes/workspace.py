@@ -38,6 +38,13 @@ async def file(path: str, probe: str | None = None, seconds: int = 3, root: str 
     token = _root_scope(root)
     try:
         target = paths.resolve(path)
+        # The workspace-relative name, computed INSIDE the root scope: the
+        # probe's pending path was recorded the same way by the tool, and
+        # comparing it against a display() taken after the reset (the
+        # default folder's view of an absolute path) never matched — so a
+        # page in a session workspace was served WITHOUT the reporting
+        # shim and "never reported" (measured 2026-09-16, 23 probes).
+        shown = paths.display(target)
     except ValueError as error:
         paths.reset_root(token)
         raise HTTPException(404, str(error))
@@ -51,7 +58,7 @@ async def file(path: str, probe: str | None = None, seconds: int = 3, root: str 
         headers["Content-Security-Policy"] = _HTML_CSP
         if probe:
             from seymour.tools import probe as probe_tool
-            if probe_tool.pending_path(probe) != paths.display(target):
+            if probe_tool.pending_path(probe) != shown:
                 # An id is issued for ONE file by a running check_page call;
                 # anything else gets the plain page, no shim.
                 return FileResponse(target, media_type=media, headers=headers)

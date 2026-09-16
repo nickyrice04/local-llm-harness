@@ -482,3 +482,18 @@ def test_a_json_object_wrapped_in_function_tool_call_is_the_call():
     assert tools.looks_like_call(wrapped)
     flat = '<function=invoke>\n{"name": "read_file", "path": "a.py"}\n</function>'
     assert tools.parse_call(flat) == {"tool": "read_file", "args": {"path": "a.py"}}
+
+
+def test_the_page_probe_names_the_session_workspace_root(tmp_path):
+    """check_page's iframe URL must resolve against the SESSION's folder,
+    not the default one (the 2026-09-16 three.js verify loop)."""
+    from seymour.tools import paths, probe
+    from urllib.parse import quote
+    ws = tmp_path / "session-root"; ws.mkdir()
+    assert "root=" not in probe.probe_url("planet.html", "abc")            # default root: no parameter
+    token = paths.set_root(str(ws))
+    try:
+        url = probe.probe_url("planet.html", "abc")
+    finally:
+        paths.reset_root(token)
+    assert url == "/api/workspace/file?path=planet.html&probe=abc&root=" + quote(str(ws), safe="")

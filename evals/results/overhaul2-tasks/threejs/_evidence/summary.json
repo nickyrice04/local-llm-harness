@@ -1,0 +1,162 @@
+{
+ "task": "threejs",
+ "status": "timeout",
+ "seconds": 1800.4,
+ "tool_calls": 35,
+ "tool_names": [
+  "run_command",
+  "run_command",
+  "run_command",
+  "write_file",
+  "run_command",
+  "check_page",
+  "write_file",
+  "check_page",
+  "check_page",
+  "check_page",
+  "check_page",
+  "check_page",
+  "check_page",
+  "check_page",
+  "check_page",
+  "check_page",
+  "check_page",
+  "run_command",
+  "check_page",
+  "write_file",
+  "check_page",
+  "check_page",
+  "verify_file",
+  "run_command",
+  "run_command",
+  "check_page",
+  "run_command",
+  "check_page",
+  "check_page",
+  "check_page",
+  "check_page",
+  "check_page",
+  "check_page",
+  "check_page",
+  "check_page"
+ ],
+ "evidence": {
+  "files": [
+   "planet.html"
+  ],
+  "bytes": 11976,
+  "network_urls": [],
+  "uses_three": false,
+  "script_tags": 1,
+  "shots": {
+   "viewports": {
+    "1440x900": {
+     "toggle_candidates": [
+      {
+       "tag": "BUTTON",
+       "id": "toggle",
+       "text": "Night",
+       "visible": false
+      }
+     ],
+     "clicked": {
+      "tag": "BUTTON",
+      "id": "toggle",
+      "text": "Night",
+      "visible": false
+     },
+     "before": {
+      "w": 1440,
+      "h": 900,
+      "sum": 0,
+      "ctx": "webgl"
+     },
+     "after": {
+      "w": 1440,
+      "h": 900,
+      "sum": 0,
+      "ctx": "webgl"
+     },
+     "body_bg_after": "rgb(4, 6, 13)",
+     "scroll": [
+      1440,
+      1440
+     ]
+    },
+    "1024x768": {
+     "toggle_candidates": [
+      {
+       "tag": "BUTTON",
+       "id": "toggle",
+       "text": "Night",
+       "visible": false
+      }
+     ],
+     "clicked": {
+      "tag": "BUTTON",
+      "id": "toggle",
+      "text": "Night",
+      "visible": false
+     },
+     "before": {
+      "w": 1024,
+      "h": 768,
+      "sum": 0,
+      "ctx": "webgl"
+     },
+     "after": {
+      "w": 1024,
+      "h": 768,
+      "sum": 0,
+      "ctx": "webgl"
+     },
+     "body_bg_after": "rgb(4, 6, 13)",
+     "scroll": [
+      1024,
+      1024
+     ]
+    },
+    "375x812": {
+     "toggle_candidates": [
+      {
+       "tag": "BUTTON",
+       "id": "toggle",
+       "text": "Night",
+       "visible": false
+      }
+     ],
+     "clicked": {
+      "tag": "BUTTON",
+      "id": "toggle",
+      "text": "Night",
+      "visible": false
+     },
+     "before": {
+      "w": 375,
+      "h": 812,
+      "sum": 0,
+      "ctx": "webgl"
+     },
+     "after": {
+      "w": 375,
+      "h": 812,
+      "sum": 0,
+      "ctx": "webgl"
+     },
+     "body_bg_after": "rgb(4, 6, 13)",
+     "scroll": [
+      375,
+      375
+     ]
+    }
+   },
+   "errors": [],
+   "console": [
+    "1440x900 warning: [.WebGL-0x11400512a00]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels",
+    "1440x900 warning: WebGL: CONTEXT_LOST_WEBGL: loseContext: context lost",
+    "1024x768 warning: [.WebGL-0x11400552a00]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels",
+    "1024x768 warning: [.WebGL-0x11400552a00]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels (this message will no longer repeat)"
+   ]
+  }
+ }
+}

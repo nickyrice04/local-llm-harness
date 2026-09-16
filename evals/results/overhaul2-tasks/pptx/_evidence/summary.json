@@ -1,0 +1,126 @@
+{
+ "task": "pptx",
+ "status": "done",
+ "seconds": 866.2,
+ "tool_calls": 27,
+ "tool_names": [
+  "read_file",
+  "read_file",
+  "read_file",
+  "use_skill",
+  "todo_write",
+  "run_command",
+  "todo_write",
+  "write_file",
+  "run_command",
+  "verify_file",
+  "run_command",
+  "read_image",
+  "run_command",
+  "edit_lines",
+  "read_file",
+  "read_file",
+  "edit_lines",
+  "edit_lines",
+  "run_command",
+  "edit_lines",
+  "edit_lines",
+  "run_command",
+  "read_file",
+  "edit_lines",
+  "run_command",
+  "verify_file",
+  "todo_write"
+ ],
+ "evidence": {
+  "files": [
+   "board_update.pptx"
+  ],
+  "slide_count": 6,
+  "size_in": [
+   13.33,
+   7.5
+  ],
+  "slides": [
+   {
+    "n": 1,
+    "layout": "Blank",
+    "shapes": 3,
+    "charts": 0,
+    "pictures": 0,
+    "notes_chars": 138,
+    "empty_placeholders": [],
+    "possible_overflow": [],
+    "title": "Northwind Analytics\nH1 2026 Board Update"
+   },
+   {
+    "n": 2,
+    "layout": "Blank",
+    "shapes": 5,
+    "charts": 1,
+    "pictures": 0,
+    "notes_chars": 216,
+    "empty_placeholders": [],
+    "possible_overflow": [],
+    "title": "Revenue grew 72% in six quarters"
+   },
+   {
+    "n": 3,
+    "layout": "Blank",
+    "shapes": 6,
+    "charts": 0,
+    "pictures": 1,
+    "notes_chars": 274,
+    "empty_placeholders": [],
+    "possible_overflow": [],
+    "title": "Margins widened while revenue scaled"
+   },
+   {
+    "n": 4,
+    "layout": "Blank",
+    "shapes": 6,
+    "charts": 0,
+    "pictures": 1,
+    "notes_chars": 262,
+    "empty_placeholders": [],
+    "possible_overflow": [],
+    "title": "The Q1 2026 dip was seasonal, not churn"
+   },
+   {
+    "n": 5,
+    "layout": "Blank",
+    "shapes": 6,
+    "charts": 0,
+    "pictures": 1,
+    "notes_chars": 228,
+    "empty_placeholders": [],
+    "possible_overflow": [],
+    "title": "Customers grew every quarter"
+   },
+   {
+    "n": 6,
+    "layout": "Blank",
+    "shapes": 5,
+    "charts": 0,
+    "pictures": 0,
+    "notes_chars": 298,
+    "empty_placeholders": [],
+    "possible_overflow": [],
+    "title": "Three moves for H2 2026"
+   }
+  ],
+  "render": {
+   "images": [
+    "/Users/nickyrice/Documents/seymour-guide/seymour/evals/results/overhaul2-tasks/pptx/_evidence/render/slide-01.png",
+    "/Users/nickyrice/Documents/seymour-guide/seymour/evals/results/overhaul2-tasks/pptx/_evidence/render/slide-02.png",
+    "/Users/nickyrice/Documents/seymour-guide/seymour/evals/results/overhaul2-tasks/pptx/_evidence/render/slide-03.png",
+    "/Users/nickyrice/Documents/seymour-guide/seymour/evals/results/overhaul2-tasks/pptx/_evidence/render/slide-04.png",
+    "/Users/nickyrice/Documents/seymour-guide/seymour/evals/results/overhaul2-tasks/pptx/_evidence/render/slide-05.png",
+    "/Users/nickyrice/Documents/seymour-guide/seymour/evals/results/overhaul2-tasks/pptx/_evidence/render/slide-06.png",
+    "/Users/nickyrice/Documents/seymour-guide/seymour/evals/results/overhaul2-tasks/pptx/_evidence/render/contact.png"
+   ],
+   "console": "",
+   "notes": []
+  }
+ }
+}

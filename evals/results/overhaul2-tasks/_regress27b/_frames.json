@@ -1,0 +1,330 @@
+[
+ {
+  "t": 0.0,
+  "keys": [
+   "run_id"
+  ],
+  "frame": {
+   "run_id": "6e11d8c3-e337-4471-9b54-34f4df3adb3f"
+  }
+ },
+ {
+  "t": 0.0,
+  "keys": [
+   "session_id"
+  ],
+  "frame": {
+   "session_id": "5ac97404-34cd-4c74-9284-86a209f0db08"
+  }
+ },
+ {
+  "t": 29.4,
+  "keys": [
+   "tool_progress"
+  ],
+  "frame": {
+   "tool_progress": {
+    "name": "write_file",
+    "path": "hello.py",
+    "chars": 54,
+    "tail": "",
+    "field": null,
+    "delta": "",
+    "reset": false,
+    "seconds": 29.4
+   }
+  }
+ },
+ {
+  "t": 29.8,
+  "keys": [
+   "tool_progress"
+  ],
+  "frame": {
+   "tool_progress": {
+    "name": "write_file",
+    "path": "hello.py",
+    "chars": 91,
+    "tail": "def is_prime(n):\n    if n ",
+    "field": "content",
+    "delta": "def is_prime(n):\n    if n ",
+    "reset": false,
+    "seconds": 29.8
+   }
+  }
+ },
+ {
+  "t": 30.2,
+  "keys": [
+   "tool_progress"
+  ],
+  "frame": {
+   "tool_progress": {
+    "name": "write_file",
+    "path": "hello.py",
+    "chars": 137,
+    "tail": "def is_prime(n):\n    if n < 2:\n        return False\n    for i in range(2",
+    "field": "content",
+    "delta": "< 2:\n        return False\n    for i in range(2",
+    "reset": false,
+    "seconds": 30.1
+   }
+  }
+ },
+ {
+  "t": 30.5,
+  "keys": [
+   "tool_progress"
+  ],
+  "frame": {
+   "tool_progress": {
+    "name": "write_file",
+    "path": "hello.py",
+    "chars": 159,
+    "tail": "def is_prime(n):\n    if n < 2:\n        return False\n    for i in range(2, int(n ** 0.5) + 1):\n",
+    "field": "content",
+    "delta": ", int(n ** 0.5) + 1):\n",
+    "reset": false,
+    "seconds": 30.5
+   }
+  }
+ },
+ {
+  "t": 30.9,
+  "keys": [
+   "tool_progress"
+  ],
+  "frame": {
+   "tool_progress": {
+    "name": "write_file",
+    "path": "hello.py",
+    "chars": 210,
+    "tail": "def is_prime(n):\n    if n < 2:\n        return False\n    for i in range(2, int(n ** 0.5) + 1):\n        if n % i == 0:\n            return False\n   ",
+    "field": "content",
+    "delta": "        if n % i == 0:\n            return False\n   ",
+    "reset": false,
+    "seconds": 30.9
+   }
+  }
+ },
+ {
+  "t": 31.3,
+  "keys": [
+   "tool_progress"
+  ],
+  "frame": {
+   "tool_progress": {
+    "name": "write_file",
+    "path": "hello.py",
+    "chars": 242,
+    "tail": "def is_prime(n):\n    if n < 2:\n        return False\n    for i in range(2, int(n ** 0.5) + 1):\n        if n % i == 0:\n            return False\n    return True\n\nprimes = []\nn = 2\n",
+    "field": "content",
+    "delta": " return True\n\nprimes = []\nn = 2\n",
+    "reset": false,
+    "seconds": 31.2
+   }
+  }
+ },
+ {
+  "t": 31.7,
+  "keys": [
+   "tool_progress"
+  ],
+  "frame": {
+   "tool_progress": {
+    "name": "write_file",
+    "path": "hello.py",
+    "chars": 281,
+    "tail": "def is_prime(n):\n    if n < 2:\n        return False\n    for i in range(2, int(n ** 0.5) + 1):\n        if n % i == 0:\n            return False\n    return True\n\nprimes = []\nn = 2\nwhile len(primes) < 10:\n    if is_prime",
+    "field": "content",
+    "delta": "while len(primes) < 10:\n    if is_prime",
+    "reset": false,
+    "seconds": 31.7
+   }
+  }
+ },
+ {
+  "t": 32.1,
+  "keys": [
+   "tool_progress"
+  ],
+  "frame": {
+   "tool_progress": {
+    "name": "write_file",
+    "path": "hello.py",
+    "chars": 323,
+    "tail": "def is_prime(n):\n    if n < 2:\n        return False\n    for i in range(2, int(n ** 0.5) + 1):\n        if n % i == 0:\n            return False\n    return True\n\nprimes = []\nn = 2\nwhile len(primes) < 10:\n    if is_prime(n):\n        primes.append(n)\n    n += 1\n\n",
+    "field": "content",
+    "delta": "(n):\n        primes.append(n)\n    n += 1\n\n",
+    "reset": false,
+    "seconds": 32.0
+   }
+  }
+ },
+ {
+  "t": 32.4,
+  "keys": [
+   "tool_progress"
+  ],
+  "frame": {
+   "tool_progress": {
+    "name": "write_file",
+    "path": "hello.py",
+    "chars": 370,
+    "tail": "def is_prime(n):\n    if n < 2:\n        return False\n    for i in range(2, int(n ** 0.5) + 1):\n        if n % i == 0:\n            return False\n    return True\n\nprimes = []\nn = 2\nwhile len(primes) < 10:\n    if is_prime(n):\n        primes.append(n)\n    n += 1\n\nprint(\"hello from seymour\")\nprint(sum(primes))\n",
+    "field": "content",
+    "delta": "print(\"hello from seymour\")\nprint(sum(primes))\n",
+    "reset": false,
+    "seconds": 32.4
+   }
+  }
+ },
+ {
+  "t": 32.5,
+  "keys": [
+   "approval"
+  ],
+  "frame": {
+   "approval": {
+    "run_id": "6e11d8c3-e337-4471-9b54-34f4df3adb3f",
+    "tool": "write_file",
+    "args": {
+     "path": "hello.py",
+     "content": "def is_prime(n):\n    if n < 2:\n        return False\n    for i in range(2, int(n ** 0.5) + 1):\n        if n % i == 0:\n            return False\n    return True\n\nprimes = []\nn = 2\nwhile len(primes) < 10:\n    if is_prime(n):\n        primes.append(n)\n    n += 1\n\nprint(\"hello from seymour\")\nprint(sum(primes))"
+    },
+    "summary": "write hello.py in the workspace"
+   }
+  }
+ },
+ {
+  "t": 32.5,
+  "keys": [
+   "approved"
+  ],
+  "frame": {
+   "approved": true
+  }
+ },
+ {
+  "t": 32.5,
+  "keys": [
+   "tool"
+  ],
+  "frame": {
+   "tool": {
+    "name": "write_file",
+    "args": {
+     "path": "hello.py",
+     "content": "def is_prime(n):\n    if n < 2:\n        return False\n    for i in range(2, int(n ** 0.5) + 1):\n        if n % i == 0:\n            return False\n    return True\n\nprimes = []\nn = 2\nwhile len(primes) < 10:\n    if is_prime(n):\n        primes.append(n)\n    n += 1\n\nprint(\"hello from seymour\")\nprint(sum(primes))"
+    },
+    "summary": "write hello.py in the workspace"
+   }
+  }
+ },
+ {
+  "t": 32.5,
+  "keys": [
+   "tool_result"
+  ],
+  "frame": {
+   "tool_result": {
+    "name": "write_file",
+    "path": "hello.py",
+    "ok": true,
+    "tag": "5574",
+    "check": {
+     "path": "hello.py",
+     "kind": "py_compile",
+     "verdict": "PASS",
+     "report": "[auto-check hello.py] compiles."
+    },
+    "head": "[hello.py#5574] created \u2014 17 lines, 304 bytes.\n\n[auto-check hello.py] compiles.",
+    "chars": 79,
+    "spill": null,
+    "diff": null
+   }
+  }
+ },
+ {
+  "t": 34.3,
+  "keys": [
+   "tool_progress"
+  ],
+  "frame": {
+   "tool_progress": {
+    "name": "run_command",
+    "path": null,
+    "chars": 54,
+    "tail": "python3",
+    "field": "command",
+    "delta": "python3",
+    "reset": false,
+    "seconds": 1.8
+   }
+  }
+ },
+ {
+  "t": 34.4,
+  "keys": [
+   "tool"
+  ],
+  "frame": {
+   "tool": {
+    "name": "run_command",
+    "args": {
+     "command": "python3 hello.py"
+    },
+    "summary": "run `python3 hello.py` in the workspace"
+   }
+  }
+ },
+ {
+  "t": 34.4,
+  "keys": [
+   "tool_result"
+  ],
+  "frame": {
+   "tool_result": {
+    "name": "run_command",
+    "path": null,
+    "ok": true,
+    "tag": null,
+    "check": {
+     "path": "hello.py",
+     "kind": "py_compile",
+     "verdict": "PASS",
+     "report": "[auto-check hello.py] compiles."
+    },
+    "head": "[exit code 0 (0.03s)]\nhello from seymour\n129",
+    "chars": 44,
+    "spill": null,
+    "diff": null
+   }
+  }
+ },
+ {
+  "t": 39.4,
+  "keys": [
+   "stats"
+  ],
+  "frame": {
+   "stats": {
+    "thinking_field": "reasoning_content",
+    "reasoning_chars": 192,
+    "last_activity": 178600.879525958,
+    "prompt_tokens": 143,
+    "generated_tokens": 159,
+    "prefill_tps": 382.59236013220374,
+    "decode_tps": 34.541881687482736,
+    "tps_source": "engine",
+    "draft_n": 122,
+    "draft_n_accepted": 97,
+    "cached_tokens": 4456,
+    "elapsed_s": 39.36,
+    "ttft_s": 28.92,
+    "tool_rounds": 2,
+    "run_id": "6e11d8c3-e337-4471-9b54-34f4df3adb3f"
+   }
+  }
+ }
+]

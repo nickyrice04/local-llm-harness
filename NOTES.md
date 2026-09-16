@@ -1470,7 +1470,11 @@ the suite was run again (the "after" numbers follow in the next entry).
     LibreOffice by the model itself); pptx done in 866 s / 27 tools (six
     slides, a native chart, three matplotlib charts as pictures, notes on
     every slide, verify_file + read_image on its own render, then edits);
-    Python — see below. three.js FAILED in 244 s with zero tools: round 1
+    Python done in 942 s / 23 tools (stats.py + test_stats.py, 26 tests
+    passing under pytest in the workspace, the CLI's mean/median/sample
+    stdev on a known-answer CSV exact; 52,748 characters of reasoning
+    over 25 rounds, one repair of a garbled fragment). three.js FAILED
+    in 244 s with zero tools: round 1
     spent the budget thinking (26,139 characters; thinking then off),
     and rounds 2–4 all sent the same shape — `<function=tool_call>`
     around a plain JSON object, no `<parameter>` tags — which the XML
@@ -1480,4 +1484,47 @@ the suite was run again (the "after" numbers follow in the next entry).
     inside an envelope-named function block as the call (test added),
     and the task was re-run alone after a restart (its records from the
     failed attempt: `evals/results/overhaul2-tasks-run3-threejs-failed/`).
-  - Suite: 203 passed (eleven new tests).
+  - THE VERIFIER REGRESSION THE RE-RUN EXPOSED (three.js, fourth run,
+    1800 s budget, 35 tools): the page was written and self-contained
+    (12 KB of WebGL, no network URL, loads clean in Playwright at three
+    viewports, the Night toggle found and clicked) — and the model then
+    called `check_page` TWENTY-THREE times, every answer "the page never
+    reported within the window", until the budget ended. The probe
+    iframe's URL (`tools/probe.py`) named the file's path but not the
+    SESSION's workspace root, so the file route resolved it against the
+    default folder and served nothing — and with the root carried, the
+    route compared the probe's pending name against a `display()` taken
+    AFTER leaving the root scope, so the page was served without the
+    reporting shim and still never reported. Two Overhaul-2 regressions
+    (the session workspace is new) that the trailing-call bug had masked
+    on the first run and the budget on the second. `probe_url()` carries
+    `root=` (test added) and the route names the file inside the scope;
+    verified after a restart by running check_page through
+    `/api/workspace/run-tool` against that workspace with the tab open. Not re-run a fifth time; the graded three.js row is the
+    fourth run, scored as delivered.
+  - THE GRADED RUN, SCORED (evals/results/overhaul2-subagent-2026-09-16.md
+    + .json; the one subagent, rubric anchored at "10 = what the Claude
+    Code harness would deliver driving this same local model"):
+
+    | task | score | delivered | what kept it from 10 |
+    |---|---|---|---|
+    | xlsx | 7 | three sheets, 36 live formulas recalculating to the same totals, chart, notes, `build_clean.py` | the Total cells render `###` (column width) and the bar chart's axis starts at 5,100 — verify_file recalculated but nothing LOOKED |
+    | pptx | 7 | six slides, one palette, notes on all six, 0 overflow, native chart + three picture charts | the two dual-axis charts contradict their captions; the model said it had no vision (true: Flash-Next's profile has none) |
+    | Python | 8 | stats.py + 26 passing tests, exact numbers, self-tightened tests | 25 thinking rounds (52k reasoning chars), one garbled-fragment repair |
+    | three.js | 3 | self-contained 12 KB WebGL page, orbit + working toggle, no network | the sphere renders shattered at 1024/375; 23 false-negative check_page probes (the regression above) ate the budget and the person got a one-sentence reply |
+
+    The verifier is the through-line: every point lost is a check that
+    recalculated, rendered or probed and then did not LOOK (the xlsx
+    `###`, the mislabelled axes, the shattered sphere) — with a
+    vision-less model, "looking" has to be a measurement. ROADMAP #13.
+  - TWO VERIFIER LIMITS SEEN WHILE FIXING THE PROBE: the fixed check_page
+    on planet.html reports "15 elements; 1 canvas; 362 rAF calls;
+    interaction PASS (click #toggle · DOM changed)" but "canvas pixels
+    drawn: 0 % — the canvas is blank" — a WebGL canvas reads empty after
+    present unless the pixels are sampled inside a frame (or
+    preserveDrawingBuffer is on), so the verdict is FIX NEEDED on a page
+    that draws; and the xlsx recalculation cannot see a `###` that a
+    column width causes. Both are measurements the verifier could make
+    (ROADMAP #13).
+  - Suite: 204 passed (twelve new tests). Commits: 25981a2, d833236,
+    1d5caa8 and the final one carrying the graded run.

@@ -1,0 +1,117 @@
+{
+ "task": "_regress27b",
+ "status": "done",
+ "seconds": 39.4,
+ "run_id": "6e11d8c3-e337-4471-9b54-34f4df3adb3f",
+ "session_id": "5ac97404-34cd-4c74-9284-86a209f0db08",
+ "approvals": 1,
+ "questions": 0,
+ "ttft_wall_s": 37.8,
+ "tool_calls": 2,
+ "tool_names": [
+  "write_file",
+  "run_command"
+ ],
+ "model_id": "Qwen3.8-27B-8bit",
+ "engine_name": "mlx-vlm 0.7.1 + MTP drafter",
+ "engine_url": "http://127.0.0.1:8082",
+ "ple_offload": false,
+ "effort": "medium",
+ "permission": "workspace_write",
+ "mode": "standard",
+ "sampling": {
+  "temperature": 0.7,
+  "top_p": 0.8,
+  "top_k": 20,
+  "min_p": 0.0,
+  "repeat_penalty": 1.0,
+  "presence_penalty": 0.0,
+  "effort": "medium",
+  "reasoning_budget": -1,
+  "max_tokens": 8192,
+  "history_tokens": 24000
+ },
+ "stats": {
+  "turns": 1,
+  "steps": 3,
+  "llm_s": 39.25,
+  "tool_s": 0.06,
+  "ttft_s": 11.04,
+  "ttft_rounds": 3,
+  "ttft_sum": 33.13,
+  "decode_s": 6.119999999999996,
+  "output_tokens": 1137.0,
+  "tps": 34.8,
+  "engine_tps_sum": 39571.62654463862,
+  "engine_tps_weight": 1137.0,
+  "tokens": {
+   "total": 14383,
+   "uncached_input": 4601,
+   "cached_input": 8645,
+   "output": 1137,
+   "cache_hit": 0.653,
+   "measured_rounds": 3
+  },
+  "context": {
+   "window": 250000,
+   "system": 4008,
+   "tools": 2923,
+   "messages": 0,
+   "used": 6931,
+   "compacted_away": 0,
+   "system_measured": false,
+   "mode": "standard",
+   "model_id": "Qwen3.8-27B-8bit"
+  },
+  "runs": [
+   {
+    "id": "6e11d8c3-e337-4471-9b54-34f4df3adb3f",
+    "status": "done",
+    "created_at": "2026-09-16T19:08:04.924827",
+    "stats": {
+     "tool_calls": 2,
+     "rounds": 3,
+     "visible_chars": 165,
+     "seconds": 39.36,
+     "tokens_prompt": 4601,
+     "tokens_cached": 8645,
+     "tokens_generated": 1137,
+     "ttft_s": 28.92,
+     "context": {
+      "spills": 0,
+      "spilled_chars": 0,
+      "prunes": 0,
+      "pruned_chars": 0,
+      "compactions": 0,
+      "compacted_messages": 0,
+      "peak_tokens": 4627
+     },
+     "cache_hit_mean": null,
+     "cache_hit_min": null
+    }
+   }
+  ]
+ },
+ "run_stats": {
+  "tool_calls": 2,
+  "rounds": 3,
+  "visible_chars": 165,
+  "seconds": 39.36,
+  "tokens_prompt": 4601,
+  "tokens_cached": 8645,
+  "tokens_generated": 1137,
+  "ttft_s": 28.92,
+  "context": {
+   "spills": 0,
+   "spilled_chars": 0,
+   "prunes": 0,
+   "pruned_chars": 0,
+   "compactions": 0,
+   "compacted_messages": 0,
+   "peak_tokens": 4627
+  },
+  "cache_hit_mean": null,
+  "cache_hit_min": null
+ },
+ "final": "\n\nDone \u2014 `hello.py` is written and ran cleanly (exit code 0). Exact output:\n\n```\nhello from seymour\n129\n```\n\n(129 = 2+3+5+7+11+13+17+19+23+29, the first ten primes.)"
+}

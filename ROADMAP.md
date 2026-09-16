@@ -256,3 +256,15 @@ What remains, ranked by how much it moves the machine:
     shown in Settings; a new session opening on Standard rather than the
     last-used mode (dsh's default) — or a visible "last used" label.
     ~half a day together.
+13. **Verifiers that LOOK.** The Part 15 scores (NOTES.md 2026-09-16) all
+    lost points to checks that stopped short of looking: an xlsx whose
+    recalculation passed while two totals rendered as `###` (a column
+    width — measurable from openpyxl: formatted length vs width) and
+    whose chart axis started at 5,100 (`y_axis.scaling.min`), slides
+    whose dual-axis captions contradicted their axes (needs vision, or a
+    rule that a picture chart carries its own axis labels in the alt
+    text), and a WebGL page whose canvas the probe reads as blank
+    (sample `gl.readPixels` inside a requestAnimationFrame, or say
+    "WebGL canvas: pixels not sampled" instead of "blank"). Each is a
+    half-day; the WebGL one first — it produced a false FIX NEEDED on
+    a working page.
