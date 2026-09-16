@@ -1398,4 +1398,57 @@ the suite was run again (the "after" numbers follow in the next entry).
     and the documented shape — the same one-shot `repaired` the
     whole-reply path already had. Prose after the fragment still means
     a quotation and is left alone.
-  - Suite: 198 passed (six new tests).
+  - WHAT THINKING ON COSTS IN A TOOL LOOP (the first xlsx run after the
+    fixes, effort medium = unbounded on mlx-vlm): round 4 reasoned 4,587
+    characters before its call (TTFT 36 s); round 6 reasoned 27,160
+    characters, spent the WHOLE 8,192-token reply budget and produced
+    nothing visible — the existing safety net fired ("budget spent
+    thinking — retrying with thinking off for the rest of the run",
+    4 minutes gone) and the run finished with thinking off. The
+    `thinking` heartbeat frame showed the count the whole time (no stall).
+    Honest, and expensive: an agent run at a level the server cannot
+    bound is a coin flip on the budget. The knob exists
+    (Settings → Inference → reasoning budget, sent as mlx-vlm's
+    `thinking_budget` when no drafter is loaded); a default for agent
+    runs is a policy decision left for Nick — ROADMAP #11.
+  - THE ENVELOPE IN XML: the same run's first round wrapped OUR protocol
+    in the dialect — `<function=tool>` with `<parameter=name>` and
+    `<parameter=args>{"path": ""}` — two runs in three started that way.
+    The repair round caught it (7 s); the parser now reads the wrapped
+    form directly (test added), so the next runs skip the round.
+  - THE SECOND FULL RUN (all four tasks, 900 s budget each, thinking on,
+    kept under `evals/results/overhaul2-tasks-run2/`):
+
+    | task | status | s | tools | rounds | prompt tok | output tok | reasoning chars | thinking-off retry |
+    |---|---|---|---|---|---|---|---|---|
+    | xlsx | done | 873 | 28 | 31 | 432,499 | 16,239 | 32,328 | yes (round 6) |
+    | pptx | done, NO DECK | 552 | 8 | 9 | 56,550 | 18,190 | 53,456 | no |
+    | three.js | driver timeout | 922 | 17 | 19 | 231,287 | 14,084 | 24,865 | yes (round 1) |
+    | Python | driver timeout | 901 | 20 | 22 | 244,992 | 23,566 | 53,619 | no |
+
+    Cache hit 0 % on every row (ROADMAP #9), so each round re-prefills
+    its whole prompt: 7–30 s of the 12–58 s mean "TTFT" is prefill, the
+    rest is thinking. The xlsx workbook is right (three sheets, 39 live
+    formulas that recalculate to the same totals by region and by month,
+    a chart, a notes sheet); Python's stats.py + tests exist and were run
+    twice; the page was still being appended to when the 15-minute
+    budget cancelled it. The pptx row is the finding: round 9 reasoned
+    26,021 characters, then started `write_file make_deck.py` — and hit
+    the 8,192-token cap mid-content (mlx-vlm counts reasoning against
+    max_tokens). The reply had opened with a sentence, so the executor
+    had streamed the whole call as chat text, found no complete call at
+    the end, and finished the run "done" with the wreckage in the chat
+    and nothing on disk. Two fixes, both tested through the executor:
+    a `<tool_call>` that opens MID-prose switches the round to the tool
+    path from that character on (a replace frame trims the chat, a card
+    shows the write, the end of the round parses/salvages/repairs like a
+    whole-reply call); and a call the cap cut off after reasoning took
+    most of the budget turns thinking off for the rest of the run, with
+    the same note the nothing-visible case already used.
+  - A WRONG INSTRUMENT: the strip read "606.9 tok/s" for that pptx run.
+    TPS was output tokens over wall time AFTER the first visible token,
+    and thinking rounds have no visible token for minutes — the engine
+    reports its own decode rate per round (`decode_tps`), and the fold
+    now weights that by tokens (36 tok/s for the same run); the estimate
+    is the fallback for engines that report none.
+  - Suite: 202 passed (ten new tests).

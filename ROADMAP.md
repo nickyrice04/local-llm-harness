@@ -241,3 +241,11 @@ What remains, ranked by how much it moves the machine:
     Seymour renders the template itself and sends a raw prompt. Until
     then the effort picker should say so on this server. ~2 hours for
     the note, ~half a day for the PR.
+11. **A reasoning budget for agent runs.** With effort on and a server
+    that cannot bound it (mlx-vlm), one round can spend the whole
+    8,192-token reply budget thinking (NOTES.md 2026-09-16: 27k
+    characters, nothing visible, four minutes, then the thinking-off
+    retry). `reasoning_budget` is already a setting and rides as
+    `thinking_budget` on mlx-vlm; the decision is a DEFAULT for tool
+    loops (4,096?) and whether a level implies one. Measure the four
+    tasks at both before choosing. ~2 hours.

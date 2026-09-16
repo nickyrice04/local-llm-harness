@@ -42,6 +42,10 @@ def empty() -> dict:
     return {"turns": 0, "steps": 0, "llm_s": 0.0, "tool_s": 0.0,
             "ttft_s": None, "ttft_rounds": 0, "ttft_sum": 0.0,
             "decode_s": 0.0, "output_tokens": 0, "tps": None,
+            # The engine's own decode rate per round, weighted by the tokens
+            # of that round (the honest tok/s when thinking is on: the wall
+            # clock before the first VISIBLE token is decode time too).
+            "engine_tps_sum": 0.0, "engine_tps_weight": 0.0,
             "tokens": {"total": 0, "uncached_input": 0, "cached_input": 0, "output": 0,
                        "cache_hit": None, "measured_rounds": 0},
             "context": None}
@@ -70,6 +74,9 @@ def fold_events(events: list[dict]) -> dict:
                 if generated:
                     out["decode_s"] += max(_num(data.get("seconds")) - _num(ttft), 0.0)
                     out["output_tokens"] += generated
+                    if _num(stats.get("decode_tps")) > 0:
+                        out["engine_tps_sum"] += _num(stats["decode_tps"]) * generated
+                        out["engine_tps_weight"] += generated
             fresh = stats.get("prompt_tokens")
             cached = stats.get("cached_tokens")
             if fresh is not None or cached is not None:
@@ -100,7 +107,8 @@ def fold(runs: list[list[dict]]) -> dict:
     total = empty()
     for events in runs:
         part = fold_events(events)
-        for key in ("turns", "steps", "llm_s", "tool_s", "ttft_sum", "ttft_rounds", "decode_s", "output_tokens"):
+        for key in ("turns", "steps", "llm_s", "tool_s", "ttft_sum", "ttft_rounds", "decode_s", "output_tokens",
+                    "engine_tps_sum", "engine_tps_weight"):
             total[key] += part[key]
         for key in ("total", "uncached_input", "cached_input", "output", "measured_rounds"):
             total["tokens"][key] += part["tokens"][key]
@@ -112,7 +120,15 @@ def fold(runs: list[list[dict]]) -> dict:
 def finish(total: dict) -> dict:
     """Derive the averages once the sums are in."""
     total["ttft_s"] = round(total["ttft_sum"] / total["ttft_rounds"], 2) if total["ttft_rounds"] else None
-    total["tps"] = round(total["output_tokens"] / total["decode_s"], 1) if total["decode_s"] > 0 else None
+    # Prefer the engine's measured decode rate (weighted by tokens); the
+    # tokens-over-wall-after-first-visible-token estimate is the fallback
+    # for engines that report none — and it lies when thinking is on
+    # (measured 2026-09-16: "606.9 tok/s" on a run whose rounds thought for
+    # 30–230 s before their first visible token).
+    if total["engine_tps_weight"] > 0:
+        total["tps"] = round(total["engine_tps_sum"] / total["engine_tps_weight"], 1)
+    else:
+        total["tps"] = round(total["output_tokens"] / total["decode_s"], 1) if total["decode_s"] > 0 else None
     tokens = total["tokens"]
     denominator = tokens["uncached_input"] + tokens["cached_input"]
     tokens["cache_hit"] = (round(tokens["cached_input"] / denominator, 3)

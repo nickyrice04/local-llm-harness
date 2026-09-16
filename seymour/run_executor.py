@@ -660,6 +660,24 @@ async def stream_chat_run(
                                            "seconds": round(now - round_t0, 1)})
                     else:
                         visible += fragment
+                        # Qwen's wrapper opening MID-PROSE is a call from
+                        # here on (a model quoting its protocol does not
+                        # open the real tag): the rest of the reply goes
+                        # to the buffer — the person sees a card, not raw
+                        # XML, and the round ends on the tool path, where
+                        # a call the cap cut off gets the "write it in
+                        # parts" repair instead of ending the run with
+                        # the wreckage in the chat (measured 2026-09-16:
+                        # an 8,192-token pptx round, no deck written,
+                        # status "done").
+                        opened = visible.find("<tool_call>", max(round_start, len(visible) - len(fragment) - 11))
+                        if opened != -1:
+                            tool_round = True
+                            buffer = visible[opened:]
+                            mine = visible[round_start:opened].rstrip()
+                            visible = visible[:round_start] + (mine + "\n\n" if mine else "")
+                            yield {"replace": visible}
+                            continue
                         yield {"delta": fragment}
             except _StallError as stall:
                 # The watchdog: log it, tell the truth, stop the run —
@@ -909,6 +927,20 @@ async def stream_chat_run(
                             "the first part, then append_file the rest, each part "
                             "well under the cap. Otherwise retry a correct call, or "
                             "answer from what you already know.")
+                    # The cap was spent THINKING before the call (mlx-vlm
+                    # counts reasoning against max_tokens): the same rule
+                    # as a round with nothing visible — thinking off for
+                    # the rest of the run, said in the trace and the chat.
+                    reasoning = int(request.stats.get("reasoning_chars", 0) or 0)
+                    if thinking_on and not think_retried and reasoning // 4 > inf.max_tokens // 2:
+                        think_retried = True
+                        thinking_on = False
+                        inf = inference.current({**(overrides or {}), "thinking": "off"})
+                        log.event("note", what="budget spent thinking",
+                                  detail=f"{reasoning:,} characters of reasoning before a call the cap cut off — thinking off for the rest of the run")
+                        yield {"economy": {"what": "thinking_off", "tokens": generated}}
+                        note += (" Thinking is off for the rest of this run — it used most of "
+                                 "the reply budget.")
                 elif not call:
                     # Complete-looking but unparseable: almost always an
                     # escape inside a code string (\' , a stray quote, a

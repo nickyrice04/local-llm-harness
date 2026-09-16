@@ -203,12 +203,35 @@ _XML_PARAMETER = re.compile(r"<parameter=([A-Za-z0-9_.-]+)>\n?(.*?)\n?</paramete
 
 
 def _parse_xml_call(text: str) -> dict | None:
-    """The XML function form → {"tool", "args"}, or None."""
+    """The XML function form → {"tool", "args"}, or None.
+
+    Also the WRAPPED form a Qwen3.8 produces when the prompt's own
+    JSON protocol and its trained dialect collide (measured 2026-09-16,
+    the first round of two runs in three):
+
+        <function=tool>
+        <parameter=name>list_files</parameter>
+        <parameter=args>{"path": ""}</parameter>
+        </function>
+
+    — our envelope's keys as XML parameters. `tool`/`name` names the
+    tool, `args` (JSON text) or the remaining parameters are its
+    arguments; it costs nothing to read and saves a repair round."""
     match = _XML_FUNCTION.search(text)
     if not match:
         return None
     args = {key: value for key, value in _XML_PARAMETER.findall(match.group(2))}
-    return {"tool": match.group(1).strip(), "args": args}
+    name = match.group(1).strip()
+    if name in ("tool", "call", "tool_call", "function") and (args.get("name") or args.get("tool")):
+        name = str(args.pop("name", None) or args.pop("tool", None)).strip()
+        raw = args.pop("args", args.pop("arguments", args.pop("parameters", None)))
+        if raw is not None:
+            try:
+                parsed = json.loads(raw)
+            except (json.JSONDecodeError, TypeError):
+                parsed = None
+            args = parsed if isinstance(parsed, dict) else {**args, "input": str(raw)}
+    return {"tool": name, "args": args}
 
 
 # File content as a FENCED BLOCK after the call, instead of a JSON string:

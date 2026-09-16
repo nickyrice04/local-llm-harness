@@ -14,6 +14,13 @@
   xhigh" turn thinking on instead of silently running with it off. On
   mlx-vlm the three levels are the same level — the server does not pass
   the effort to the template; NOTES.md has the measurement.
+- **A tool call that starts after a sentence is a tool call.** The chat
+  shows a card for it instead of the raw call text, and a call the reply
+  cap cut off gets the "write it in parts" retry instead of ending the
+  run with nothing written.
+- **tok/s on the status strip is the engine's measured decode rate**,
+  weighted by tokens; the old estimate read hundreds of tok/s on runs that
+  thought for minutes before their first visible token.
 - **A model that is thinking is no longer killed as "stalled".** The
   watchdog now counts hidden reasoning as activity, and while the model
   thinks the reply placeholder shows how much ("thinking… 4,120

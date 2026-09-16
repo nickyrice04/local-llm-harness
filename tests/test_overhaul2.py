@@ -438,3 +438,38 @@ def test_a_hybrid_wrapper_around_a_valid_call_is_the_call_and_wreckage_gets_a_re
     assert "fly" in _call_at_end_unparsed(unknown[_CALL_OPENS.search(unknown).start():], catalog)
     quoted = 'The shape is {"tool": "read_file", "args": {"path": "x"}} — as you can see.'
     assert _call_at_end_unparsed(quoted[_CALL_OPENS.search(quoted).start():], catalog) is None
+
+
+def test_the_json_envelope_wrapped_in_xml_parameters_is_the_call():
+    """<function=tool> with name/args parameters (measured 2026-09-16)."""
+    wrapped = ('<tool_call>\n<function=tool>\n<parameter=name>\nlist_files\n</parameter>\n'
+               '<parameter=args>\n{"path": ""}\n</parameter>\n</function>\n</tool_call>')
+    assert tools.parse_call(wrapped) == {"tool": "list_files", "args": {"path": ""}}
+    # A tool that is literally named by <function=…> keeps its own parameters.
+    plain = "<function=read_file>\n<parameter=path>\na.py\n</parameter>\n</function>"
+    assert tools.parse_call(plain) == {"tool": "read_file", "args": {"path": "a.py"}}
+    # Bad JSON in args does not lose the call: the text rides as `input`.
+    broken = "<function=tool>\n<parameter=name>\ngrep\n</parameter>\n<parameter=args>\nnot json\n</parameter>\n</function>"
+    assert tools.parse_call(broken) == {"tool": "grep", "args": {"input": "not json"}}
+
+
+def test_session_stats_prefer_the_engines_decode_rate_when_thinking_dominates():
+    """A round that thought for 230 s before its first visible token: the
+    wall-after-first-token estimate says 600+ tok/s; the engine says 36."""
+    events = [
+        {"type": "run_start", "data": {"mode": "standard", "context_window": 250000}},
+        {"type": "model_call", "data": {"round": 1}},
+        {"type": "model_result", "data": {"round": 1, "seconds": 235.9, "ttft_s": 233.4, "reasoning_chars": 26021,
+                                          "stats": {"generated_tokens": 8192, "decode_tps": 36.2, "prompt_tokens": 9000, "cached_tokens": 0}}},
+        {"type": "model_call", "data": {"round": 2}},
+        {"type": "model_result", "data": {"round": 2, "seconds": 8.0, "ttft_s": 4.0,
+                                          "stats": {"generated_tokens": 120, "decode_tps": 40.0, "prompt_tokens": 9200, "cached_tokens": 0}}},
+        {"type": "run_end", "data": {"status": "done", "tool_calls": 1, "rounds": 2}},
+    ]
+    stats = session_stats.finish(session_stats.fold_events(events))
+    assert stats["tps"] == 36.3                                   # (36.2·8192 + 40·120) / 8312, not 8312 / 6.5 s
+    assert stats["output_tokens"] == 8312 and stats["ttft_rounds"] == 2
+    # Without an engine rate the fallback still answers.
+    for e in events:
+        (e["data"].get("stats") or {}).pop("decode_tps", None)
+    assert session_stats.finish(session_stats.fold_events(events))["tps"] == round(8312 / 6.5, 1)

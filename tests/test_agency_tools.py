@@ -308,3 +308,73 @@ async def test_no_agent_may_summon_agents():
         assert (await subagent.task("x", "y", "z")).startswith("Error: a subagent may not start subagents")
     finally:
         context.unscope(tokens)
+
+
+# --------------------------------------------------------------------------- #
+#  A call that opens after prose (Qwen3.8's habit, measured 2026-09-16)       #
+# --------------------------------------------------------------------------- #
+
+async def _drive_scripted(monkeypatch, replies: list[list[str]]):
+    """Run stream_chat_run against a fake that streams each scripted reply
+    fragment by fragment (so the sniff window closes on the prose first).
+    Returns (frames, engine)."""
+    from seymour import run_executor
+    from seymour.db import ChatSession, SessionLocal, init_db
+    init_db()
+
+    class Scripted(FakeEngine):
+        def __init__(self):
+            super().__init__(delay=0.0, tokens=1)
+            self.replies = list(replies)
+
+        async def _generate(self, req: GenerationRequest):
+            self.served.append(req)
+            for fragment in (self.replies.pop(0) if self.replies else ["done"]):
+                await asyncio.sleep(0)
+                yield fragment
+            req.stats.update({"prompt_tokens": 1, "generated_tokens": 8, "decode_tps": 1.0, "tps_source": "engine"})
+    engine = Scripted()
+    caps = await engine.capabilities()
+    monkeypatch.setattr(runtime, "scheduler", Scheduler(engine, caps))
+    monkeypatch.setattr(runtime, "caps", caps)
+    sid = str(uuid.uuid4())
+    with SessionLocal() as db:
+        db.add(ChatSession(id=sid, title="t")); db.commit()
+    base = [{"role": "system", "content": "sys"}, {"role": "user", "content": "what does notes.txt say?"}]
+    frames: list[dict] = []
+    async for frame in run_executor.stream_chat_run(sid, base, "what does notes.txt say?", False, base[1:]):
+        frames.append(frame)
+    return frames, engine
+
+
+def _words(text: str) -> list[str]:
+    """Fragments the way a token stream arrives: short pieces, no boundary on the tag."""
+    out, i = [], 0
+    while i < len(text):
+        out.append(text[i:i + 7]); i += 7
+    return out
+
+
+async def test_a_call_that_opens_after_prose_becomes_a_card_and_runs(monkeypatch):
+    from seymour.tools import paths
+    (paths.default_root() / "notes.txt").write_text("hello from notes\n")
+    prose = "Let me read the file first, then I will summarise what it says for you.\n\n"
+    call = "<tool_call>\n<function=read_file>\n<parameter=path>\nnotes.txt\n</parameter>\n</function>\n</tool_call>"
+    frames, engine = await _drive_scripted(monkeypatch, [_words(prose + call), ["The file says: hello from notes."]])
+    # The prose stayed visible, the call did not: a replace frame trimmed it, then a tool card ran.
+    replace = next(f["replace"] for f in frames if "replace" in f)
+    assert replace.strip() == prose.strip() and "<tool_call>" not in replace
+    tool = next(f["tool"] for f in frames if "tool" in f)
+    assert tool["name"] == "read_file" and tool["args"]["path"] == "notes.txt"
+    assert "hello from notes" in engine.served[1].messages[-1]["content"]      # the result reached the model
+    assert not any("<tool_call>" in (f.get("delta") or "") for f in frames[frames.index(next(f for f in frames if "replace" in f)):])
+
+
+async def test_a_call_the_cap_cut_off_after_prose_gets_the_write_in_parts_repair(monkeypatch):
+    prose = "Here is the deck builder; I will write it now and then run it.\n\n"
+    cut = "<tool_call>\n<function=write_file>\n<parameter=path>\nmake_deck.py\n</parameter>\n<parameter=content>\nimport csv\nfrom pptx import"
+    frames, engine = await _drive_scripted(monkeypatch, [_words(prose + cut), ["I will write it in parts."]])
+    assert not any("tool" in f for f in frames)                                # nothing ran
+    nudge = engine.served[1].messages[-1]["content"]
+    assert "cut off by the" in nudge and "write it in parts" in nudge           # the sniffed path's repair, not a "done"
+    assert all("<tool_call>" not in (f.get("replace") or "") for f in frames)
