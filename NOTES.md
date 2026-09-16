@@ -1451,4 +1451,33 @@ the suite was run again (the "after" numbers follow in the next entry).
     reports its own decode rate per round (`decode_tps`), and the fold
     now weights that by tokens (36 tok/s for the same run); the estimate
     is the fallback for engines that report none.
-  - Suite: 202 passed (ten new tests).
+  - THE 27B REGRESSION CHECK ON mlx-vlm 0.7.1 (the upgrade was taken for
+    Flash-Next; the brief says never regress): `Qwen3.8-27B-8bit` + its
+    MTP drafter, activated through the registry (Flash-Next unloaded
+    first — the never-both rule), handshake 4 slots concurrent at 2.01×,
+    prompt caching yes, MTP drafting (acceptance 1.0 on the probe;
+    574/722, 25/32 and 97/122 draft tokens accepted over the task's
+    three rounds), profile "thinking channel reasoning_content" — so
+    effort works there too now. The task (write hello.py, run it, report)
+    took 39.4 s and 2 tools: 34.8 tok/s decode on every round (2026-09-15
+    on 0.6.17: 30–31), cache hit 65 % (rounds 2–3 restored 4.2k and 4.5k
+    tokens; TTFT 1.3 s and 2.9 s), round 1 TTFT 28.9 s of which 2,731
+    characters were reasoning. Correct answer (129). No regression;
+    Flash-Next reloaded afterwards for the graded run. Records under
+    `evals/results/overhaul2-tasks/_regress27b/`.
+  - THE THIRD RUN (1800 s budgets; the graded one for xlsx, pptx and
+    Python): xlsx done in 721 s / 21 tools (36 live formulas, verified in
+    LibreOffice by the model itself); pptx done in 866 s / 27 tools (six
+    slides, a native chart, three matplotlib charts as pictures, notes on
+    every slide, verify_file + read_image on its own render, then edits);
+    Python — see below. three.js FAILED in 244 s with zero tools: round 1
+    spent the budget thinking (26,139 characters; thinking then off),
+    and rounds 2–4 all sent the same shape — `<function=tool_call>`
+    around a plain JSON object, no `<parameter>` tags — which the XML
+    path read as a tool named "tool_call"; one repair, one "no more
+    tools", then the loop guard ended the run. The third collision of
+    the dialects in one day; `_parse_xml_call` now takes the JSON object
+    inside an envelope-named function block as the call (test added),
+    and the task was re-run alone after a restart (its records from the
+    failed attempt: `evals/results/overhaul2-tasks-run3-threejs-failed/`).
+  - Suite: 203 passed (eleven new tests).

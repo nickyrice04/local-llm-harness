@@ -473,3 +473,12 @@ def test_session_stats_prefer_the_engines_decode_rate_when_thinking_dominates():
     for e in events:
         (e["data"].get("stats") or {}).pop("decode_tps", None)
     assert session_stats.finish(session_stats.fold_events(events))["tps"] == round(8312 / 6.5, 1)
+
+
+def test_a_json_object_wrapped_in_function_tool_call_is_the_call():
+    """Measured 2026-09-16 (three rounds, run abandoned): no <parameter> tags, just the object."""
+    wrapped = '<tool_call>\n<function=tool_call>\n{"tool": "list_files", "args": {"path": "."}}\n</function>\n</tool_call>'
+    assert tools.parse_call(wrapped) == {"tool": "list_files", "args": {"path": "."}}
+    assert tools.looks_like_call(wrapped)
+    flat = '<function=invoke>\n{"name": "read_file", "path": "a.py"}\n</function>'
+    assert tools.parse_call(flat) == {"tool": "read_file", "args": {"path": "a.py"}}

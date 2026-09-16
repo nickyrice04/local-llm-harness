@@ -191,3 +191,23 @@ side → `DSH_BASE_URL`, default 8080). Now:
 events (its SDK agent made no tool call against this model's XML tool
 dialect). Both rows carry the same backend block and the PARITY flag; see
 `results/compare-parity-flash-2026-09-15.md`.
+
+## The Part 15 suite (2026-09-16)
+
+Four local-model tasks graded by the one evaluation subagent against the
+brief's anchored rubric (10 = what the Claude Code harness would deliver
+driving the same local model; 7 = correct and clean, visibly machine-made;
+4 = content right, presentation not; 1 = broken or empty). Everything is in
+`judge/overhaul2/`: the prompts, `drive.py` (one task through
+`POST /api/chat`, approving gates, recording the run facts), `run_all.sh`
+(the four in sequence, 1800 s each, one model, one run at a time),
+`evidence.py` (openpyxl / python-pptx facts, LibreOffice recalculation and
+rendering, Playwright screenshots before and after the toggle, pytest and a
+known-answer CLI run) and `shoot.py`. Results: `results/overhaul2-tasks/`
+(the graded run), `results/overhaul2-tasks-run2/` (the second run, which
+exposed the mid-prose call and the cap-cut write) and
+`results/overhaul2-tasks-before-fix/` (the first, which exposed the
+trailing-XML-call, parameter-hijack and effort-no-op defects — NOTES.md
+2026-09-16). The report: `results/overhaul2-subagent-2026-09-16.md` + `.json`;
+the UI review: `results/overhaul2-ui-review-draft.md`. Runs are never
+unattended at Full Access: permission `workspace_write`, effort medium.

@@ -249,3 +249,10 @@ What remains, ranked by how much it moves the machine:
     `thinking_budget` on mlx-vlm; the decision is a DEFAULT for tool
     loops (4,096?) and whether a level implies one. Measure the four
     tasks at both before choosing. ~2 hours.
+12. **The UI review's remaining items** (evals/results/overhaul2-ui-review-draft.md,
+    2026-09-16; the first seven are done): a scrollable, grouped session
+    list with a filter box; the session id in the URL hash (deep links);
+    the theme's live `prefers-color-scheme` change and a "System" source
+    shown in Settings; a new session opening on Standard rather than the
+    last-used mode (dsh's default) — or a visible "last used" label.
+    ~half a day together.

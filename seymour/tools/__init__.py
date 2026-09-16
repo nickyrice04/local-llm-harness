@@ -199,6 +199,9 @@ _TOOL_CALL_TAG = re.compile(r"<tool_call>\s*(\{.*?\})\s*</tool_call>", re.DOTALL
 # at all, which is better than JSON for code); a value is stripped of the
 # one newline the format puts around it and otherwise kept verbatim.
 _XML_FUNCTION = re.compile(r"<function=([A-Za-z0-9_.-]+)>(.*?)</function>", re.DOTALL)
+# Function "names" that are really the envelope (the model wrapping our
+# JSON protocol in its dialect), never a tool.
+_ENVELOPE_WORDS = frozenset({"tool", "call", "tool_call", "function", "invoke"})
 _XML_PARAMETER = re.compile(r"<parameter=([A-Za-z0-9_.-]+)>\n?(.*?)\n?</parameter>", re.DOTALL)
 
 
@@ -222,7 +225,19 @@ def _parse_xml_call(text: str) -> dict | None:
         return None
     args = {key: value for key, value in _XML_PARAMETER.findall(match.group(2))}
     name = match.group(1).strip()
-    if name in ("tool", "call", "tool_call", "function") and (args.get("name") or args.get("tool")):
+    if name in _ENVELOPE_WORDS and not args:
+        # The third collision (measured 2026-09-16, three rounds in a row
+        # until the run gave up): `<function=tool_call>` around a plain
+        # JSON object — {"tool": "list_files", "args": {"path": "."}} —
+        # with no <parameter> tags at all. The object IS the call.
+        inner = parse_json_object(match.group(2))
+        if isinstance(inner, dict) and (inner.get("tool") or inner.get("name")):
+            inner_name = str(inner.get("tool") or inner.get("name")).strip()
+            inner_args = inner.get("args", inner.get("arguments", inner.get("parameters")))
+            if not isinstance(inner_args, dict):
+                inner_args = {k: v for k, v in inner.items() if k not in _ENVELOPE_KEYS}
+            return {"tool": inner_name, "args": inner_args}
+    if name in _ENVELOPE_WORDS and (args.get("name") or args.get("tool")):
         name = str(args.pop("name", None) or args.pop("tool", None)).strip()
         raw = args.pop("args", args.pop("arguments", args.pop("parameters", None)))
         if raw is not None:

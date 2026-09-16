@@ -1,0 +1,189 @@
+[
+ {
+  "t": 0.0,
+  "keys": [
+   "run_id"
+  ],
+  "frame": {
+   "run_id": "5a7d23aa-ddc7-41b6-b215-b52e73d5fdf6"
+  }
+ },
+ {
+  "t": 0.0,
+  "keys": [
+   "session_id"
+  ],
+  "frame": {
+   "session_id": "3a56a751-41a5-49d9-bb9d-3866916acfa9"
+  }
+ },
+ {
+  "t": 227.9,
+  "keys": [
+   "economy"
+  ],
+  "frame": {
+   "economy": {
+    "what": "thinking_off",
+    "tokens": 8192
+   }
+  }
+ },
+ {
+  "t": 232.5,
+  "keys": [
+   "replace"
+  ],
+  "frame": {
+   "replace": "I'll start by checking the workspace and any existing files, then plan the build.\n\n"
+  }
+ },
+ {
+  "t": 232.5,
+  "keys": [
+   "tool_progress"
+  ],
+  "frame": {
+   "tool_progress": {
+    "name": null,
+    "path": null,
+    "chars": 12,
+    "tail": "",
+    "field": null,
+    "delta": "",
+    "reset": false,
+    "seconds": 4.6
+   }
+  }
+ },
+ {
+  "t": 232.9,
+  "keys": [
+   "tool_progress"
+  ],
+  "frame": {
+   "tool_progress": {
+    "name": "tool_call",
+    "path": null,
+    "chars": 55,
+    "tail": "",
+    "field": null,
+    "delta": "",
+    "reset": false,
+    "seconds": 5.0
+   }
+  }
+ },
+ {
+  "t": 233.3,
+  "keys": [
+   "tool_progress"
+  ],
+  "frame": {
+   "tool_progress": {
+    "name": "tool_call",
+    "path": ".",
+    "chars": 97,
+    "tail": "",
+    "field": null,
+    "delta": "",
+    "reset": false,
+    "seconds": 5.4
+   }
+  }
+ },
+ {
+  "t": 238.0,
+  "keys": [
+   "tool_progress"
+  ],
+  "frame": {
+   "tool_progress": {
+    "name": "tool_call",
+    "path": null,
+    "chars": 55,
+    "tail": "",
+    "field": null,
+    "delta": "",
+    "reset": false,
+    "seconds": 4.5
+   }
+  }
+ },
+ {
+  "t": 238.4,
+  "keys": [
+   "tool_progress"
+  ],
+  "frame": {
+   "tool_progress": {
+    "name": "tool_call",
+    "path": ".",
+    "chars": 97,
+    "tail": "",
+    "field": null,
+    "delta": "",
+    "reset": false,
+    "seconds": 4.9
+   }
+  }
+ },
+ {
+  "t": 243.3,
+  "keys": [
+   "tool_progress"
+  ],
+  "frame": {
+   "tool_progress": {
+    "name": "tool_call",
+    "path": null,
+    "chars": 54,
+    "tail": "",
+    "field": null,
+    "delta": "",
+    "reset": false,
+    "seconds": 4.7
+   }
+  }
+ },
+ {
+  "t": 243.6,
+  "keys": [
+   "tool_progress"
+  ],
+  "frame": {
+   "tool_progress": {
+    "name": "tool_call",
+    "path": null,
+    "chars": 104,
+    "tail": "",
+    "field": null,
+    "delta": "",
+    "reset": false,
+    "seconds": 5.0
+   }
+  }
+ },
+ {
+  "t": 243.9,
+  "keys": [
+   "stats"
+  ],
+  "frame": {
+   "stats": {
+    "last_activity": 180456.16806375,
+    "prompt_tokens": 4455,
+    "generated_tokens": 38,
+    "prefill_tps": 1060.838660464422,
+    "decode_tps": 38.038175935500036,
+    "tps_source": "engine",
+    "draft_n": 0,
+    "draft_n_accepted": 0,
+    "cached_tokens": 0,
+    "elapsed_s": 243.8,
+    "ttft_s": 231.97,
+    "run_id": "5a7d23aa-ddc7-41b6-b215-b52e73d5fdf6"
+   }
+  }
+ }
+]
