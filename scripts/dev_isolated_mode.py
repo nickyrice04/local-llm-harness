@@ -24,4 +24,8 @@ os.environ["SEYMOUR_MODEL_PATH"] = "/nonexistent/setup-mode.gguf"
 # Run from the repo root so static/ resolves, wherever we were launched.
 os.chdir(Path(__file__).resolve().parent.parent)
 
-uvicorn.run("seymour.app:app", host="127.0.0.1", port=int(os.environ.get("SEYMOUR_DEV_PORT", "8000")))
+# The port: the preview harness's assigned PORT first (autoPort — 8000 is
+# taken by Docker's backend on this Mac, 2026-09-24), then the explicit
+# override, then 8000. Loopback only; nothing needs a fixed number.
+port = int(os.environ.get("PORT") or os.environ.get("SEYMOUR_DEV_PORT") or "8000")
+uvicorn.run("seymour.app:app", host="127.0.0.1", port=port)

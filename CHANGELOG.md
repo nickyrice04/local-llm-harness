@@ -1,5 +1,17 @@
 # Changelog
 
+## 2026-09-24 — a second Seymour beside the first
+
+- **A second instance adopting the first one's MLX engine no longer dies
+  on its first handshake probe.** The adopted server is asked what it
+  serves (`/v1/models`) and which program it is (`/v1/cache/stats` exists
+  only on mlx-vlm), so the requests carry the exact model path the server
+  requires instead of a guess.
+- The `seymour-full` and `seymour-ui` launch configurations take whatever
+  port the desktop app assigns when 8000 is busy (Docker holds it here);
+  the isolated twin reads `PORT`.
+
+
 ## 2026-09-16 — the UI overhaul (Nick's mockup, drawn in grape)
 
 - **A new shell.** Three framed columns on a dot-grid page: every panel is

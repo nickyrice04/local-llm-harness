@@ -216,6 +216,12 @@ class MlxEngine(EngineAdapter):
                 self._total_slots = max(1, int(engine_settings()["mlx_decode_concurrency"]))
             except Exception:
                 self._total_slots = 1
+            # WHAT is running there: the served model's id (mlx-vlm needs
+            # it back verbatim as `model`, or answers 422 — measured
+            # 2026-09-24 when a second Seymour adopted the first's engine
+            # and died on its first handshake probe) and which program
+            # serves it (the payload shapes differ).
+            await self._inspect_adopted()
             logger.warning("adopting an already-running MLX server on %s — Seymour did "
                            "not launch it and will not stop it (assuming %d sequences "
                            "until the handshake measures)", settings.mlx_url, self._total_slots)
@@ -295,6 +301,25 @@ class MlxEngine(EngineAdapter):
         logger.info("%s ready on %s (slots=%d, ctx=%d, drafter=%s)", self._server_kind,
                     settings.mlx_url, self._total_slots, self._ctx,
                     self._drafter.name if self._drafter else "none")
+
+    async def _inspect_adopted(self) -> None:
+        """Learn an adopted server's model and kind from what it exposes:
+        /v1/models names the loaded checkpoint (a path for mlx-vlm, a name
+        for mlx-lm), and /v1/cache/stats exists only on mlx-vlm. Anything
+        unanswered leaves the constructor's defaults — never raises."""
+        try:
+            response = await self._client.get("/v1/models", timeout=2.0)
+            served = str(((response.json().get("data") or [{}])[0]).get("id") or "")
+            if served and Path(served).is_dir():
+                self._model_path = Path(served)
+        except (httpx.HTTPError, ValueError, AttributeError, TypeError):
+            pass
+        try:
+            probe = await self._client.get("/v1/cache/stats", timeout=2.0)
+            self._server_kind = "mlx-vlm" if probe.status_code == 200 else "mlx-lm"
+        except httpx.HTTPError:
+            pass
+        logger.info("adopted server: %s serving %s", self._server_kind, self._model_path)
 
     async def _port_answers(self) -> bool:
         """Does anything speak HTTP on our port already?"""

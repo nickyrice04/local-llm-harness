@@ -217,3 +217,31 @@ def test_stream_records_the_reasoning_channels_field_name():
     assert asyncio.run(_run_stream(engine, req)) == "145"          # reasoning is not yielded as text
     assert req.stats["thinking_field"] == "reasoning_content"
     assert req.stats["reasoning_chars"] == len("We need 145.") and req.stats["last_activity"] > 0
+
+
+
+def test_an_adopted_server_reveals_its_model_and_kind(tmp_path):
+    """A second Seymour adopting the first's mlx-vlm child must send the
+    served path back as `model` (422 otherwise) and use mlx-vlm's payload."""
+    served = tmp_path / "Some-Model-4bit"; served.mkdir()
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/v1/models":
+            return httpx.Response(200, json={"object": "list", "data": [{"id": str(served), "object": "model"}]})
+        if request.url.path == "/v1/cache/stats":
+            return httpx.Response(200, json={"exact_hits": 0})
+        return httpx.Response(404)
+
+    engine = _engine_with(handler)
+    assert engine._server_kind == "mlx-lm" and engine.model_name == "Q-8bit"     # the constructor's guess
+    asyncio.run(engine._inspect_adopted())
+    assert engine._server_kind == "mlx-vlm" and engine.model_path == served
+
+    def lm_handler(request: httpx.Request) -> httpx.Response:                    # an mlx-lm server: a bare name, no cache route
+        if request.url.path == "/v1/models":
+            return httpx.Response(200, json={"data": [{"id": "Q-8bit"}]})
+        return httpx.Response(404)
+
+    engine = _engine_with(lm_handler)
+    asyncio.run(engine._inspect_adopted())
+    assert engine._server_kind == "mlx-lm" and engine.model_name == "Q-8bit"
