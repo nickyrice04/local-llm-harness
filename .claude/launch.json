@@ -7,21 +7,18 @@
       "runtimeArgs": [
         "scripts/dev-setup-mode.sh"
       ],
-      "port": 8765
+      "port": 8765,
+      "autoPort": true
     },
     {
       "name": "seymour",
-      "runtimeExecutable": ".venv/bin/python",
+      "runtimeExecutable": "sh",
       "runtimeArgs": [
-        "-m",
-        "uvicorn",
-        "seymour.app:app",
-        "--host",
-        "127.0.0.1",
-        "--port",
-        "8000"
+        "-c",
+        "exec .venv/bin/python -m uvicorn seymour.app:app --host 127.0.0.1 --port \"${PORT:-8000}\""
       ],
-      "port": 8000
+      "port": 8000,
+      "autoPort": true
     }
   ]
 }

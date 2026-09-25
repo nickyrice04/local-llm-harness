@@ -18,4 +18,4 @@ os.environ["SEYMOUR_MODEL_PATH"] = "/nonexistent/setup-mode.gguf"
 os.chdir(Path(__file__).resolve().parent.parent)
 
 # 8765: the dev-preview port (must match .claude/launch.json).
-uvicorn.run("seymour.app:app", host="127.0.0.1", port=8765)
+uvicorn.run("seymour.app:app", host="127.0.0.1", port=int(os.environ.get("PORT") or 8765))
