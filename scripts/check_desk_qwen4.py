@@ -144,6 +144,7 @@ def preview(engine, port):
     from seymour.db import init_db
     from seymour.routes import events_router, memory_router, prefs_router, status_router
     from seymour.routes.desk import router as desk_router
+    from seymour.routes.team import router as team_router
     from seymour.scheduler.core import Scheduler
 
     @asynccontextmanager
@@ -190,6 +191,7 @@ def preview(engine, port):
     async def tasks():
         return {"tasks": []}
 
+    app.include_router(team_router)
     for router in (desk_router, memory_router, prefs_router, status_router, events_router):
         app.include_router(router)
     app.mount("/", StaticFiles(directory=str(settings.static_dir), html=True))

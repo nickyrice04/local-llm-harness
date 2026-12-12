@@ -15,13 +15,27 @@ sys.path.insert(0, str(ROOT))
 
 
 async def check():
-    from seymour import desk, runtime
+    from seymour import desk, runtime, native_apps
+    from seymour.team import team
     from seymour.config import settings
     from seymour.app import app
     from seymour.engine.fake import FakeEngine
     from seymour.scheduler.core import Scheduler
 
     calls = []
+    native = []
+    team.folder = Path(os.environ["SEYMOUR_DATA_DIR"]) / "s"
+
+    async def launch(name, action):
+        native.append((name, action))
+        return "requested"
+
+    async def apps():
+        return {key: dict(app=label, installed=True, workspace=None, bring=False)
+                for key, label in [("claude", "Claude Desktop"), ("codex", "ChatGPT · Codex")]}
+
+    native_apps.inventory = apps
+    native_apps.activate = launch
     sample = "How should we test the cache when the theme changes?"
     replies = {
         "claude": "Check the **transition** between themes. Start with a warm cache, change the theme once and assert that the next frame uses the new palette.",
@@ -68,6 +82,7 @@ async def check():
                 await page.goto(url + "/#desk")
                 await page.get_by_text("Local model ready").wait_for()
                 assert await page.get_by_role("checkbox", name="Claude").is_disabled()
+                await page.locator(".desk-apps .claude").wait_for()
                 await page.screenshot(path=str(ROOT / "out/desk-local.png"))
                 await page.locator(".desk-agents .claude").click()
                 await page.get_by_text("Claude setup", exact=True).wait_for()
@@ -115,7 +130,7 @@ async def check():
                     await page.set_viewport_size({"width": width, "height": height})
                     await page.wait_for_function(
                         "document.querySelector('.desk-side').hidden === (innerWidth <= 860)")
-                    for selector in (".desk", ".desk-work", ".desk-input", ".desk-row", ".desk-bar"):
+                    for selector in (".desk", ".desk-work", ".desk-input:visible", ".desk-row:visible", ".desk-bar"):
                         assert await page.locator(selector).evaluate(
                             "el => el.scrollWidth <= el.clientWidth"), (width, selector)
 
@@ -168,8 +183,39 @@ async def check():
                 await page.get_by_title("Clear desk").click()
                 await page.get_by_role("heading", name="What are we working on?").wait_for()
                 assert not desk.history()
+                await page.get_by_title("Team", exact=True).click()
+                await page.get_by_role("button", name="Enable Team", exact=True).wait_for()
+                await page.mouse.move(500, 15)
+                await page.screenshot(path=str(ROOT / "out/desk-team-off.png"), animations="disabled")
+                await page.get_by_role("button", name="Enable Team", exact=True).click()
+                composer = page.get_by_role("textbox", name="Team message")
+                await composer.fill("Suggest a single variable to change in this theme cache test.")
+                await page.get_by_role("button", name="Ask locally").click()
+                await page.get_by_text("Complete", exact=True).wait_for()
+                await page.locator(".team-messages .desk-actions").get_by_text("Codex").click()
+                assert "theme.id" in await composer.input_value()
+                await page.get_by_text("Queue for review").click()
+                await page.get_by_text("Review handoff").wait_for()
+                assert team.tool("codex", "team_inbox", {})["untrusted_tasks"] == []
+                await page.screenshot(path=str(ROOT / "out/desk-team.png"))
+                await page.get_by_text("Review handoff").click()
+                await page.screenshot(path=str(ROOT / "out/desk-team-review.png"))
+                await page.get_by_text("Approve for Codex").click()
+                await page.get_by_text("In app inbox").wait_for()
+                tasks = team.tool("codex", "team_inbox", {})["untrusted_tasks"]
+                assert len(tasks) == 1 and "theme.id" in tasks[0]["text"]
+                await viewport(390, 844)
+                await page.screenshot(path=str(ROOT / "out/desk-team-phone.png"))
+                await viewport(1320, 810)
+                page.once("dialog", lambda dialog: asyncio.create_task(dialog.accept()))
+                await page.get_by_text("Turn off", exact=True).click()
+                await page.get_by_role("button", name="Enable Team", exact=True).wait_for()
+                assert not team.messages and not team.enabled
+                await page.locator(".desk-apps .claude").click()
+                await page.get_by_text("Open request accepted").wait_for()
+                assert native == [("claude", "open")]
                 assert not errors, errors
-                print("PASS • review, handoff, comparison, search, mobile, retry, memory, Chat, history")
+                print("PASS • review, handoff, comparison, search, mobile, retry, memory, Chat, history, native adapter, Team")
                 await browser.close()
         finally:
             server.should_exit = True

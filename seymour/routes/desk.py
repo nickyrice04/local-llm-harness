@@ -115,3 +115,31 @@ async def focus(body: Focus):
     except ValueError as error:
         raise HTTPException(409, str(error))
     return {"focused": True}
+
+
+@router.get("/apps")
+async def apps():
+    from seymour import native_apps
+    return await native_apps.inventory()
+
+
+@router.post("/apps/{name}/{action}")
+async def activate_app(name: Literal["claude", "codex"], action: Literal["open", "here"],
+                       request: Request):
+    from seymour import native_apps
+    if request.query_params or await request.body():
+        raise HTTPException(422, "Opening an app takes no message or options.")
+    try:
+        return {"status": await native_apps.activate(name, action)}
+    except ValueError as error:
+        raise HTTPException(409, str(error))
+
+
+@router.get("/team-guide")
+async def team_guide():
+    from pathlib import Path
+    from fastapi.responses import PlainTextResponse
+    path = Path(__file__).resolve().parents[2] / "docs/team.md"
+    if path.is_symlink() or not path.is_file():
+        raise HTTPException(404, "See docs/team.md in the Seymour checkout.")
+    return PlainTextResponse(path.read_text(encoding="utf-8"), headers={"Cache-Control": "no-store"})

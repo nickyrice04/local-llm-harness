@@ -1,5 +1,7 @@
 /** Small outline symbols for the workspace shell. Paths use a common 24-unit grid. */
 const paths = {
+  team: "M2 20v-2a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v2M13 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0M17 4q5 3 0 6m2 4q3 1 3 6",
+  external: "M6 18 18 6M7 6h11v11",
   desk: "M4 8 12 3l8 5-8 5z M4 12l8 5 8-5 M4 16l8 5 8-5",
   rail: "M5 4h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z M9 4v16",
   chat: "M6 18l-3 3V6a3 3 0 0 1 3-3h12a3 3 0 0 1 3 3v9a3 3 0 0 1-3 3z",
