@@ -32,7 +32,8 @@ from dataclasses import dataclass
 # mode-specific additions). Names, not objects: the registry resolves
 # them, and a name it does not know is simply absent (an MCP server that
 # is not mounted, a tool a future version removes) rather than a crash.
-_AGENT_TOOLS = frozenset({
+_TEAM_TOOLS = frozenset({"team_directory", "team_delegate", "team_result"})
+_AGENT_TOOLS = _TEAM_TOOLS | frozenset({
     "list_files", "read_file", "grep", "glob", "read_structure",
     "write_file", "append_file", "edit_lines", "replace_in_file",
     "run_command", "shell", "run_in_background", "job_output", "job_kill",
@@ -42,7 +43,7 @@ _AGENT_TOOLS = frozenset({
     "read_image", "check_page", "verify_file",
 })
 # Tools that never touch the filesystem — Standard Chat's whole catalog.
-_CHAT_TOOLS = frozenset({
+_CHAT_TOOLS = _TEAM_TOOLS | frozenset({
     "web_search", "fetch_page", "deep_research", "remember_fact", "use_skill",
     "todo_write", "ask_user_question",
 })

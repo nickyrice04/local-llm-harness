@@ -169,7 +169,8 @@ def preview(engine, port):
                 await engine.stop()
 
     # Mount only the necessary routers. No agent manager, model manager,
-    # MCP, workspaces, downloads, tool or raw inference endpoints.
+    # general MCP manager, workspaces, downloads, tool or raw inference
+    # endpoints. Team uses a dedicated, opt-in local socket bridge.
     app = FastAPI(lifespan=lifespan, openapi_url=None)
 
     @app.middleware("http")

@@ -100,7 +100,7 @@ def describe_call(tool: Tool, args: dict) -> str:
 
 from seymour.tools import (  # noqa: E402  (after Tool)
     ask, creator, files, git, images, jobs, memory, probe, ptc, research_tool, shell, skills_tool,
-    structure, todo, verify_tool, web)
+    structure, team_tools, todo, verify_tool, web)
 
 # NOT registered (2026-09-15): tools/subagent.py's `task` / `tasks`. The
 # rule is now "an agent may not summon other agents; the person fills
@@ -111,7 +111,7 @@ TOOLS: dict[str, Tool] = {
     tool.name: tool
     for tool in [*web.TOOLS, *files.TOOLS, *structure.TOOLS, *shell.TOOLS, *jobs.TOOLS, *memory.TOOLS,
                  *skills_tool.TOOLS, *probe.TOOLS, *verify_tool.TOOLS, *todo.TOOLS, *ask.TOOLS, *images.TOOLS,
-                 *git.TOOLS, *research_tool.TOOLS, *ptc.TOOLS, *creator.TOOLS]
+                 *git.TOOLS, *research_tool.TOOLS, *ptc.TOOLS, *creator.TOOLS, *team_tools.TOOLS]
 }
 
 

@@ -19,6 +19,7 @@ from fastapi.staticfiles import StaticFiles
 
 from seymour import desk, live_runs, runtime
 from seymour.routes.desk import router as desk_router
+from seymour.routes.team import router as team_router
 from seymour.agent.discrete import discrete
 from seymour.agent.manager import AgentManager
 from seymour.config import settings
@@ -158,6 +159,7 @@ async def lifespan(app: FastAPI):
 app = FastAPI(title="Seymour", lifespan=lifespan)
 # Every feature router (thin; the subsystems do the work).
 app.include_router(desk_router)
+app.include_router(team_router)
 app.include_router(chat_router)
 app.include_router(agent_router)
 app.include_router(tasks_router)

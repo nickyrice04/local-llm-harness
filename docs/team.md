@@ -101,9 +101,9 @@ offline. In the receiving app, ask the agent to do the following.
 > id and a short answer. Leave unrelated tasks alone.
 
 The reply appears in Desk. A reply from one desktop app to the other
-creates a separate review item. Approve that return trip in Desk, then ask
-the original sender to call `team_inbox` to collect it. The original task’s
-`team_result` can show completion without exposing the return text.
+creates a separate review item. The sender sees `returning` until you
+approve or cancel it. After approval, the original sender uses `team_result`
+with the original task ID to collect the reply. No second task is needed.
 
 ## What the tools can see
 
@@ -112,7 +112,7 @@ the original sender to call `team_inbox` to collect it. The original task’s
 | `team_directory` | Agent availability, roles, local model capacity and guidance |
 | `team_delegate(recipient, text)` | A task for another role, returning its ID and state |
 | `team_result(id)` | The sender’s own task status and any direct answer |
-| `team_inbox` | Up to four open approved tasks for the receiving role |
+| `team_inbox(after?)` | Four approved tasks at a time. Pass `next_after` as `after` for another page. Restart at the beginning to see newly approved drafts. |
 | `team_reply(id, text)` | One reply to a task in that role’s inbox |
 
 The two desktop connectors expose all five tools. In normal Seymour,
@@ -140,7 +140,8 @@ itself has no tool loop. It only answers the supplied text.
   second server, a long socket path or a directory with unsafe permissions.
   Only one Team session can use this checkout at a time.
 - Each message or reply accepts up to 4,000 characters. A session can
-  hold 100 task entries. Up to four local tasks can be outstanding. Each
+  hold 100 task entries, counting reserved space for app replies. Up to four
+  local tasks can be outstanding. Each
   gets up to 90 seconds and 256 generated tokens. Shorten the excerpt if
   it exceeds the resident model’s context.
 - **Turn off** cancels pending local work, clears the board and closes

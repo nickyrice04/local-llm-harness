@@ -230,6 +230,8 @@ def clear() -> None:
 
 
 async def shutdown() -> None:
+    from seymour.team import team
+    await team.close()
     for key in list(_jobs):
         stop(key)
     await asyncio.gather(*list(_jobs.values()), return_exceptions=True)
