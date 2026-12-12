@@ -2033,3 +2033,7 @@ html[data-theme="light"] .desk .codex { --tone: #247666; }
   .is-new form { padding-bottom: 0; overflow: auto; max-height: calc(100dvh - 60px); }
   .is-new form h1, .is-new .desk-starters { display: none; }
 }
+
+/* Only Desk and Memory are mounted by the disposable model preview. */
+body.desk-preview #nav .nav-btn:not([data-view="desk"],[data-view="memory"]),
+body.desk-preview #sessions { display: none; }

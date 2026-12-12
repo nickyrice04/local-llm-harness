@@ -158,6 +158,29 @@ reindexing. The implementation is original AGPL-3.0-or-later code.
 Seymour's existing art drives the engine status panel. The miniature Waybar
 sprites are newly drawn for this size.
 
+### Local Qwen4 35B preview on macOS
+
+Use an existing Python environment with Seymour, MLX, mlx-lm and NumPy.
+Set `REPO` to the trusted Eyelinux checkout and `MODEL` to the separately
+verified Qwen4-35B-A3B-oQ8e-mtp checkpoint matching its manifest. The
+decoder is executable Python. Review the source before running it and
+keep it separate from the data. The launcher downloads nothing.
+
+```sh
+caffeinate -i .venv/bin/python -I -B scripts/check_desk_qwen4.py \
+  --decoder "$REPO/benchmarks/eyelinux/qwen4" --model "$MODEL"
+```
+
+Open [Desk](http://127.0.0.1:8765/#desk) after startup. Use `--port`
+to choose another loopback port. One resident text decoder serves one
+request at a time. Each turn resets its cache. The 2,048-token window
+includes instructions, memory and up to 256 greedy reply tokens.
+Only Desk, Memory, preferences and local status are available. External
+agents, desktop control, tools and model management stay disabled.
+Ctrl+C discards this run’s database and memory. Browser preferences may
+persist. Run `.venv/bin/python -m pytest -q tests/test_desk_qwen4.py`
+to exercise the adapter with stand-ins and no model or listening socket.
+
 ### Offline MLX acceptance check on macOS
 
 Use a trusted local checkpoint with a matching installed MLX environment.

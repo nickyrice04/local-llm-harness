@@ -69,6 +69,7 @@ async def state():
 @router.get("")
 async def board():
     return {"turns": desk.history(), "agents": desk.providers(),
+            "preview_model": getattr(runtime.engine, "preview_model", None),
             "pulse": pulse(), "palette": desktop.palette(), "desktop": settings.desktop}
 
 

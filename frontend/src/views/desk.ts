@@ -16,7 +16,7 @@ type Turn = {
   parent: number | null; status: string; started: number; finished: number | null;
 };
 type Board = {
-  agents: Record<Agent, string>; turns: Turn[]; desktop: boolean;
+  agents: Record<Agent, string>; turns: Turn[]; desktop: boolean; preview_model?: string | null;
   pulse: { state: string; mode: string | null; busy: number; slots: number };
   palette: Record<string, string>;
 };
@@ -122,7 +122,9 @@ export function show(container: HTMLElement, open: (page: string) => void): View
   windows.hidden = true;
   const links = el("nav.desk-links", {"aria-label": "Seymour"}, windows);
   for (const page of ["chat", "memory", "models", "settings"] as const) {
-    links.append(tool(page, page[0]!.toUpperCase() + page.slice(1), () => open(page)));
+    const link = tool(page, page[0]!.toUpperCase() + page.slice(1), () => open(page));
+    link.dataset.view = page;
+    links.append(link);
   }
 
   function dialog(label: string, ...content: HTMLElement[]) {
@@ -151,8 +153,10 @@ export function show(container: HTMLElement, open: (page: string) => void): View
 
   function engineInfo() {
     dialog("Local engine", el("div.desk-engine", {}, scene, system),
-      el("p", {}, "Desk shares one local model with Chat and background work. Only local replies use memory."),
-      tool("models", "Manage models", () => open("models")));
+      el("p", {}, board?.preview_model ? "One local text request at a time. Tools and external agents are disabled." :
+        "Desk shares one local model with Chat and background work. Only local replies use memory."),
+      board?.preview_model ? el("p", {}, board.preview_model + " · Temporary session. Stopping the server clears tasks and memory.") :
+        tool("models", "Manage models", () => open("models")));
     paint();
   }
 
@@ -271,6 +275,10 @@ export function show(container: HTMLElement, open: (page: string) => void): View
   function pick(agent: Agent) {
     const status = board?.agents[agent];
     if (!status) return;
+    if (agent !== "seymour" && board?.preview_model) {
+      dialog("Local preview", el("p", {}, "This temporary session supports only local requests. External agents are disabled."));
+      return;
+    }
     if (agent !== "seymour" && !lit(status)) {
       dialog(names[agent] + " setup", el("p", {}, status === "disabled"
         ? "Cloud agents are off. To opt in, restart Seymour with SEYMOUR_DESK_CLOUD=1 and sign in to the official CLI in a terminal."
@@ -503,10 +511,15 @@ export function show(container: HTMLElement, open: (page: string) => void): View
     const {pulse} = next;
     system.textContent = pulse.slots ? pulse.mode + " · " + pulse.busy +
       "/" + pulse.slots + " slots busy" : "Local model · " + pulse.state;
-    live.textContent = pulse.state === "tea" ? "Local model ready" :
-      pulse.state === "blocked" ? "Needs approval" : "Local model " + pulse.state;
+    document.body.classList.toggle("desk-preview", !!next.preview_model);
+    const engineLabel = next.preview_model ?? "Local model";
+    live.textContent = pulse.state === "tea" ? engineLabel + " ready" :
+      pulse.state === "blocked" ? "Needs approval" : engineLabel + " " + pulse.state;
     live.classList.toggle("online", !!pulse.slots);
     windows.hidden = !next.desktop;
+    links.querySelectorAll<HTMLButtonElement>("[data-view]").forEach(b => {
+      b.hidden = !!next.preview_model && b.dataset.view !== "memory";
+    });
     modelAction.hidden = next.agents.seymour !== "no model";
     for (const [agent,p] of panels) {
       const status = next.agents[agent];
