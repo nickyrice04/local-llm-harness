@@ -35,7 +35,7 @@ from seymour.config import settings
 
 # Files no tool reads or writes, wherever they sit (matched by name).
 SENSITIVE_NAMES = frozenset({
-    ".env", ".env.local", ".env.production", ".netrc", ".npmrc", ".pypirc",
+    ".claude.json", "auth.json", ".env", ".env.local", ".env.production", ".netrc", ".npmrc", ".pypirc",
     "id_rsa", "id_dsa", "id_ecdsa", "id_ed25519", "credentials", "credentials.json",
 })
 # …and by suffix.
@@ -52,7 +52,7 @@ SKIP_DIRS = frozenset({
 # Home folders that may never BE a workspace root (a root is read AND
 # written freely by the model) — the same secrets shell.py denies.
 FORBIDDEN_ROOTS = (".ssh", ".gnupg", ".aws", ".azure", ".config/gcloud",
-                   "Library/Keychains", ".docker", ".kube")
+                   "Library/Keychains", ".docker", ".kube", ".claude", ".codex")
 # How many recent roots the picker remembers.
 MAX_RECENT_ROOTS = 12
 

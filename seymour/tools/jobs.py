@@ -7,10 +7,11 @@ CONSUMINGLY (each read returns what arrived since the last one, so the
 model never re-reads a log it has seen); kill is explicit; completion
 is a fact in the next job_output.
 
-Jobs run under the same sandbox-exec profile as run_command, with one
+On macOS jobs run under the same sandbox-exec profile as run_command, with one
 difference: LOCAL networking is allowed (bind and connect on localhost)
 so a dev server can serve and a test can hit it. The internet stays
 closed — the model's web access is the guarded fetch tools.
+Linux jobs get their own loopback, unreachable from the host.
 
 Every job's output goes to a log file in the artifacts folder, so the
 whole thing is readable with read_file and survives the job. Jobs die
@@ -44,7 +45,6 @@ class Job:
     started: float = field(default_factory=time.monotonic)
     read_offset: int = 0      # consuming reads: where the last read stopped
     exit_code: int | None = None
-    profile_path: Path | None = None
     run: str = ""
 
     @property
@@ -71,12 +71,7 @@ async def start(command: str) -> Job:
     """Launch `command` detached, output to a log file."""
     workspace = paths.workspace()
     log_path = paths.artifacts_dir() / f"job-{uuid.uuid4().hex[:8]}.log"
-    argv = ["/bin/sh", "-c", command]
-    profile_path: Path | None = None
-    if shell.SANDBOX_EXEC:
-        profile_path = paths.scratch_dir() / f"job-profile-{uuid.uuid4().hex[:8]}.sb"
-        profile_path.write_text(_local_network_profile(workspace), encoding="utf-8")
-        argv = [shell.SANDBOX_EXEC, "-f", str(profile_path), *argv]
+    argv = shell.confined(workspace, ["/bin/sh", "-c", command], job=True)
     log = open(log_path, "ab")
     try:
         proc = await asyncio.create_subprocess_exec(
@@ -86,19 +81,15 @@ async def start(command: str) -> Job:
     finally:
         log.close()
     job = Job(id=uuid.uuid4().hex[:8], command=command, proc=proc, log_path=log_path,
-              profile_path=profile_path, run=context.run_id.get())
+              run=context.run_id.get())
     _jobs[job.id] = job
     asyncio.create_task(_reap(job))
     return job
 
 
 async def _reap(job: Job) -> None:
-    """Record the exit code when the process ends; tidy the profile."""
-    try:
-        job.exit_code = await job.proc.wait()
-    finally:
-        if job.profile_path:
-            job.profile_path.unlink(missing_ok=True)
+    """Record the exit code when the process ends."""
+    job.exit_code = await job.proc.wait()
 
 
 def _read_new(job: Job, limit: int = OUTPUT_CHARS, consume: bool = True) -> tuple[str, int]:
@@ -140,7 +131,7 @@ async def run_in_background(command: str) -> str:
     head, _ = _read_new(job, 1500, consume=False)
     return (f"{_status_line(job)}\nlog: {paths.display(job.log_path)}\n"
             "Use job_output(job_id) to read new output (it returns only what you have not seen); "
-            "job_kill(job_id) to stop it. Local network is allowed for jobs (a server on localhost works)."
+            "job_kill(job_id) to stop it. On Linux, each job has its own private loopback."
             + (f"\n--- first output ---\n{head.rstrip()}" if head.strip() else ""))
 
 

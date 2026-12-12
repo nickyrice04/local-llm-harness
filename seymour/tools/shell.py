@@ -22,13 +22,12 @@ the HEAD and the TAIL with the full text spilled to an artifact file it
 can read back. Odysseus's subprocess tools contributed the process-group
 kill and the streaming reader.
 
-Off macOS (or if sandbox-exec ever vanishes) the tool still works but
-says loudly, in every result, that it ran UNCONFINED.
+On Linux use a private bubblewrap namespace, even in full mode. Commands
+fail closed if the appropriate system sandbox is absent.
 """
 
 import asyncio
 import os
-import shutil
 import signal
 import sys
 import time
@@ -50,13 +49,51 @@ MAX_CAPTURE_BYTES = 4 * 1024 * 1024
 # Home folders no command may read even though the disk is otherwise
 # readable — the secrets a scan would go for.
 SECRET_HOME_DIRS = (".ssh", ".gnupg", ".aws", ".azure", ".config/gcloud",
-                    "Library/Keychains", ".docker", ".kube", ".netrc")
+                    "Library/Keychains", ".docker", ".kube", ".netrc",
+                    ".claude", ".claude.json", ".codex")
 # Environment variables handed to the child — an ALLOWLIST. The parent
 # process holds API keys and tokens; none of them cross this line.
 ENV_ALLOW = ("PATH", "LANG", "LC_ALL", "LC_CTYPE", "SHELL", "USER", "LOGNAME")
 
-SANDBOX_EXEC = shutil.which("sandbox-exec") or (
-    "/usr/bin/sandbox-exec" if os.path.exists("/usr/bin/sandbox-exec") else "")
+SANDBOX_EXEC = "/usr/bin/sandbox-exec" if sys.platform == "darwin" and os.access(
+    "/usr/bin/sandbox-exec", os.X_OK) else ""
+BWRAP = "/usr/bin/bwrap" if sys.platform == "linux" and os.access("/usr/bin/bwrap", os.X_OK) else ""
+
+
+def confined(workspace: Path, argv: list[str], *, job: bool = False) -> list[str]:
+    """Build a sandbox command for all three shell entry points.
+
+    The profile goes directly into argv. A process in the same workspace
+    must never get a chance to edit a profile file before it is used.
+    """
+    if SANDBOX_EXEC:
+        if job:
+            from seymour.tools.jobs import _local_network_profile
+            profile = _local_network_profile(workspace)
+        else:
+            profile = _profile_text(workspace, _permission_level())
+        return [SANDBOX_EXEC, "-p", profile, *argv]
+    if not BWRAP:
+        raise PermissionError("No shell sandbox available. Linux requires /usr/bin/bwrap.")
+    # Fixed system mounts, no host /home, /run, /sys, sockets or network.
+    # The workspace is the one writable host tree. The isolated loopback
+    # for a job is private too, so host preview URLs are unavailable.
+    args = [BWRAP, "--unshare-all", "--die-with-parent", "--new-session",
+            "--cap-drop", "ALL", "--proc", "/proc", "--dev", "/dev",
+            "--tmpfs", "/tmp", "--ro-bind", "/usr", "/usr"]
+    for path in ("/bin", "/sbin", "/lib", "/lib64", "/etc/ld.so.cache"):
+        source = Path(path)
+        if source.is_symlink():
+            args += ["--symlink", os.readlink(source), path]
+        elif source.exists():
+            args += ["--ro-bind", path, path]
+    # uv may put Python outside /usr. Expose its runtime and this venv
+    # read-only, without mounting the rest of the user's home.
+    for root in dict.fromkeys([Path(sys.base_prefix), Path(sys.prefix)]):
+        if root != Path("/") and not root.is_relative_to("/usr") and not root.is_relative_to(workspace):
+            args += ["--ro-bind", str(root), str(root)]
+    return [*args, "--bind", str(workspace), str(workspace),
+            "--chdir", str(workspace), "--", *argv]
 
 
 @dataclass
@@ -87,6 +124,8 @@ def _profile_text(workspace: Path, permission: str = "workspace_write") -> str:
     refuses exec-tier tools below workspace_write), so there is no
     profile for it."""
     home = Path.home()
+    if any(c in str(workspace) + str(home) for c in ('\\', '"', "\n", "\r")):
+        raise ValueError("unsupported sandbox path")
     denies = "\n".join(
         f'(deny file-read* (subpath "{(home / d)}"))' for d in SECRET_HOME_DIRS)
     if permission == "full":
@@ -129,6 +168,7 @@ def _child_env(workspace: Path) -> dict:
     env.update({
         "HOME": str(scratch), "TMPDIR": str(scratch), "TERM": "dumb",
         "PYTHONDONTWRITEBYTECODE": "1", "PYTHONUNBUFFERED": "1",
+        "GIT_CEILING_DIRECTORIES": str(workspace.parent),
         "NO_COLOR": "1", "SEYMOUR_WORKSPACE": str(workspace),
     })
     # The venv's python first on PATH, so "python" means the same
@@ -141,15 +181,7 @@ async def run(command: str, timeout_s: int = DEFAULT_TIMEOUT_S) -> ExecResult:
     """Run `command` under /bin/sh in the workspace, confined, bounded."""
     workspace = paths.workspace()
     timeout_s = max(1, min(int(timeout_s or DEFAULT_TIMEOUT_S), MAX_TIMEOUT_S))
-    argv = ["/bin/sh", "-c", command]
-    profile_path: Path | None = None
-    sandboxed = bool(SANDBOX_EXEC)
-    if sandboxed:
-        # The profile lives in the scratch dir (inside the sandbox — the
-        # child may not write it, but it never needs to).
-        profile_path = paths.scratch_dir() / f"profile-{uuid.uuid4().hex[:8]}.sb"
-        profile_path.write_text(_profile_text(workspace, _permission_level()), encoding="utf-8")
-        argv = [SANDBOX_EXEC, "-f", str(profile_path), *argv]
+    argv = confined(workspace, ["/bin/sh", "-c", command])
 
     started = time.monotonic()
     proc = await asyncio.create_subprocess_exec(
@@ -193,8 +225,6 @@ async def run(command: str, timeout_s: int = DEFAULT_TIMEOUT_S) -> ExecResult:
             await asyncio.wait_for(pump, timeout=5)
         except (asyncio.TimeoutError, asyncio.CancelledError):
             pump.cancel()
-        if profile_path is not None:
-            profile_path.unlink(missing_ok=True)
 
     seconds = round(time.monotonic() - started, 2)
     text = b"".join(chunks).decode("utf-8", errors="replace")
@@ -203,7 +233,7 @@ async def run(command: str, timeout_s: int = DEFAULT_TIMEOUT_S) -> ExecResult:
     shown, truncated, spill = _bound_output(text)
     return ExecResult(output=shown, exit_code=proc.returncode,
                       timed_out=timed_out, seconds=seconds,
-                      truncated=truncated, spill_path=spill, sandboxed=sandboxed)
+                      truncated=truncated, spill_path=spill, sandboxed=True)
 
 
 def _kill_group(proc: asyncio.subprocess.Process) -> None:
@@ -249,7 +279,7 @@ def render(result: ExecResult) -> str:
     if not result.sandboxed:
         lines.append("[WARNING: sandbox-exec is unavailable — this command "
                      "ran UNCONFINED]")
-    elif _permission_level() == "full":
+    elif SANDBOX_EXEC and _permission_level() == "full":
         lines.append("[full access: writes allowed under your home folder, network allowed]")
     lines.append(result.output.rstrip() if result.output.strip() else "(no output)")
     return "\n".join(lines)
@@ -328,7 +358,6 @@ SHELL_MAX_TIMEOUT_S = 600
 @dataclass
 class ShellSession:
     proc: asyncio.subprocess.Process
-    profile_path: Path | None
     last_used: float
     lock: asyncio.Lock
     run: str
@@ -340,19 +369,13 @@ _sessions: dict[str, ShellSession] = {}
 
 async def _open_session(run: str) -> ShellSession:
     workspace = paths.workspace()
-    argv = ["/bin/sh"]
-    profile_path: Path | None = None
-    sandboxed = bool(SANDBOX_EXEC)
-    if sandboxed:
-        profile_path = paths.scratch_dir() / f"shell-profile-{uuid.uuid4().hex[:8]}.sb"
-        profile_path.write_text(_profile_text(workspace, _permission_level()), encoding="utf-8")
-        argv = [SANDBOX_EXEC, "-f", str(profile_path), *argv]
+    argv = confined(workspace, ["/bin/sh"])
     proc = await asyncio.create_subprocess_exec(
         *argv, cwd=str(workspace), env=_child_env(workspace),
         stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE,
         stderr=asyncio.subprocess.STDOUT, start_new_session=True)
-    session = ShellSession(proc=proc, profile_path=profile_path, last_used=time.monotonic(),
-                           lock=asyncio.Lock(), run=run, sandboxed=sandboxed)
+    session = ShellSession(proc=proc, last_used=time.monotonic(),
+                           lock=asyncio.Lock(), run=run, sandboxed=True)
     _sessions[run] = session
     return session
 
@@ -365,8 +388,6 @@ async def _close_session(run: str) -> None:
         _kill_group(session.proc)
         with _contextlib.suppress(Exception):
             await asyncio.wait_for(session.proc.wait(), timeout=3)
-    if session.profile_path:
-        session.profile_path.unlink(missing_ok=True)
 
 
 async def close_all_shells(run: str | None = None) -> int:
