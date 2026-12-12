@@ -189,7 +189,8 @@ sprites are newly drawn for this size.
 ### Local Qwen4 35B preview on macOS
 
 Use an existing Python environment with Seymour, MLX, mlx-lm and NumPy.
-Set `REPO` to the trusted Eyelinux checkout and `MODEL` to the separately
+Set `REPO` to the trusted [Eyelinux checkout](https://github.com/nickyrice04/eyelinux)
+and `MODEL` to the separately
 verified Qwen4-35B-A3B-oQ8e-mtp checkpoint matching its manifest. The
 decoder is executable Python. Review the source before running it and
 keep it separate from the data. The launcher downloads nothing.

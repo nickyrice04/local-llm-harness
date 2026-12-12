@@ -8,6 +8,10 @@ three eyes, he helps you *see more*.
 
 ![status](https://img.shields.io/badge/runs-entirely_on_your_machine-5b7fc7)
 
+[Eyelinux](https://github.com/nickyrice04/eyelinux) pairs this workspace with
+Omarchy on Apple silicon and maintains the Qwen4 decoder, benchmarks and boot film.
+The [desktop setup](omarchy/README.md) works from a separate Seymour checkout too.
+
 ## Seymour Desk
 
 Open **Desk** or append `#desk` to a running Seymour instance. Start with
