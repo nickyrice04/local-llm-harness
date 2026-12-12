@@ -6,7 +6,7 @@ import { el, mount } from "../dom";
 import { symbol, type SymbolName } from "../symbol";
 import { renderMarkdown } from "../md";
 import { teamPanel } from "./team";
-import { ACCENTS, prefs, resolvedTheme } from "../theme";
+import { ACCENTS, onPrefs, prefs, resolvedTheme } from "../theme";
 import type { ViewHandle } from "../main";
 
 const names = { claude: "Claude", seymour: "Seymour", codex: "Codex" };
@@ -87,6 +87,8 @@ export function show(container: HTMLElement, open: (page: string) => void): View
   let board: Board | undefined;
   let history = new Map<number, Turn[]>();
   let stamp = "";
+  let tick: number | undefined, sync: number | undefined;
+  const reduced = matchMedia("(prefers-reduced-motion: reduce)");
   const narrow = matchMedia("(max-width: 860px)");
   const mac = navigator.platform.startsWith("Mac");
   const ctrl = mac ? "⌘" : "Ctrl ";
@@ -134,6 +136,7 @@ export function show(container: HTMLElement, open: (page: string) => void): View
     mount(modal, el("div.desk-dialog-title", {}, el("h2", {}, label),
       small("reset", "Close", () => modal.close())), ...content);
     modal.showModal();
+    paint();
   }
 
   async function showWindows() {
@@ -158,7 +161,6 @@ export function show(container: HTMLElement, open: (page: string) => void): View
         "Desk shares one local model with Chat and background work. Only local replies use memory."),
       board?.preview_model ? el("p", {}, board.preview_model + " · Temporary session. Stopping the server clears tasks and memory.") :
         tool("models", "Manage models", () => open("models")));
-    paint();
   }
 
   function recipients() {
@@ -495,10 +497,18 @@ export function show(container: HTMLElement, open: (page: string) => void): View
     }
   }
   function paint() {
-    if (!board || document.hidden || !scene.isConnected || !modal.open) return;
+    // Only the engine dialog uses this canvas. Keep idle Desk free of frame ticks.
+    const visible = !closed && !document.hidden && modal.open && scene.isConnected;
+    const moving = visible && !!board && !reduced.matches && prefs().motion !== "reduced";
+    if (moving) {
+      tick ??= window.setInterval(() => { frame++; paint(); }, 700);
+    } else if (tick !== undefined) {
+      window.clearInterval(tick);
+      tick = undefined;
+    }
+    if (!visible || !board) return;
     const state = board.pulse.state;
     const color = board.palette;
-    const moving = prefs().motion !== "reduced" && !matchMedia("(prefers-reduced-motion: reduce)").matches;
     drawScene(scene.getContext("2d")!, {
       state: (["loading","unloaded"].includes(state) ? "sleeping" : state) as SceneInput["state"],
       frame: moving ? frame % 2 : 0, blink: moving && frame % 11 === 10, onBattery: false,
@@ -509,7 +519,7 @@ export function show(container: HTMLElement, open: (page: string) => void): View
   }
 
   async function refresh() {
-    if (closed) return;
+    if (closed || document.hidden) return;
     const revision = ++latest;
     let next: Board;
     try { next = await get<Board>(endpoint); }
@@ -523,7 +533,7 @@ export function show(container: HTMLElement, open: (page: string) => void): View
         panel.state.classList.remove("online");
         panel.check.disabled = true;
       }
-      controls(); return;
+      controls(); paint(); return;
     }
     if (closed || revision !== latest) return;
     board = next;
@@ -556,6 +566,7 @@ export function show(container: HTMLElement, open: (page: string) => void): View
   }
 
   const subscriptions = ["desk", "engine", "agent", "tasks", "scheduler"].map(k => on(k, (event) => {
+    if (document.hidden) return; // The visibility handler fetches a complete snapshot.
     if (event.type === "writing") {
       const turn = board?.turns.find(t => t.id === event.data.id);
       if (turn?.status === "running" && event.data.offset === Array.from(turn.answer).length) {
@@ -571,14 +582,29 @@ export function show(container: HTMLElement, open: (page: string) => void): View
     }
     void refresh();
   }));
-  const tick = window.setInterval(() => { frame++; paint(); }, 700);
-  const sync = window.setInterval(() => { if (!document.hidden) void refresh(); }, 8000);
-  void refresh();
+  function visibility() {
+    if (closed || document.hidden) {
+      window.clearInterval(sync);
+      sync = undefined;
+    } else if (sync === undefined) {
+      void refresh();
+      sync = window.setInterval(refresh, 8000);
+    }
+    paint();
+  }
+  subscriptions.push(onPrefs(paint));
+  reduced.addEventListener("change", paint);
+  modal.addEventListener("close", paint);
+  document.addEventListener("visibilitychange", visibility);
+  visibility();
   text.focus();
   return {destroy: () => {
     closed = true; team.destroy();
     subscriptions.forEach(off => off());
-    window.clearInterval(tick); window.clearInterval(sync);
+    reduced.removeEventListener("change", paint);
+    modal.removeEventListener("close", paint);
+    document.removeEventListener("visibilitychange", visibility);
+    visibility();
     window.removeEventListener("keydown", keys);
     narrow.removeEventListener("change", layout);
     drawer.close(); modal.close(); document.body.classList.remove("at-desk");
