@@ -97,6 +97,22 @@ async def desk_wait():
             await asyncio.sleep(.003)
 
 
+async def test_first_delta_precedes_the_rest_of_a_fast_answer(client):
+    queue = desk.bus.subscribe()
+    try:
+        key, = desk.dispatch(["seymour"], "Fast reply", None)
+        await desk_wait()
+        deltas = []
+        while not queue.empty():
+            event = queue.get_nowait()
+            if event.topic == "desk" and event.type == "writing":
+                deltas.append(event.data)
+        assert deltas[0] == {"id": key, "offset": 0, "delta": "tok0 "}
+        assert desk.history()[0]["answer"] == "tok0 tok1 tok2 tok3 tok4"
+    finally:
+        desk.bus.unsubscribe(queue)
+
+
 async def test_stop_restore_and_pulse(client, monkeypatch):
     c, engine = client
     engine._delay = .1

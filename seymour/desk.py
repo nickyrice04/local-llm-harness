@@ -124,7 +124,9 @@ async def _local(turn: DeskTurn) -> str:
             if len(_live[turn.id]) + len(token) > MAX_RESPONSE:
                 raise ValueError("reply too large")
             _live[turn.id] += token
-            if time.monotonic() - last > .2:
+            # Show the first delta immediately. Batch the rest so fast local
+            # decoders don't turn every token into a separate browser update.
+            if not sent or time.monotonic() - last > .2:
                 # The local SSE bus already carries chat and memory text.
                 # Offset is a Unicode code-point count, matching Python slicing.
                 bus.publish("desk", "writing", id=turn.id, offset=sent, delta=_live[turn.id][sent:])

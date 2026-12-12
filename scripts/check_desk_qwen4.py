@@ -2,12 +2,14 @@
 
 import argparse
 import asyncio
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import asynccontextmanager
 from importlib.util import module_from_spec, spec_from_file_location
 import os
 from pathlib import Path
 import sys
 import tempfile
+import time
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
@@ -52,21 +54,55 @@ class LocalQwen(EngineAdapter):
     """Only explicit text turns enter the decoder. No tools, MTP, or vision."""
     preview_model = MODEL_ID
 
-    def __init__(self, folder, codec, network):
+    def __init__(self, folder, codec, network, *, reuse_system=False):
         self.folder, self.codec_module, self.network = folder, codec, network
+        self.reuse_system = reuse_system
+        self._prefix = None
+        self._worker = None
+        self._closing = False
         self.busy = False
         self.model = None
 
-    async def start(self):
-        if self.model is not None:
-            raise RuntimeError("Decoder already loaded")
+    def _submit(self, fn, *args):
+        # Use the same MLX stream and thread for load, evaluation and teardown.
+        # The web server stays responsive during a large prompt or SSD read.
+        return asyncio.get_running_loop().run_in_executor(self._worker, fn, *args)
+
+    def _load(self):
         self.codec = self.codec_module.Codec(self.folder)
         self.model = self.network.Decoder(self.folder)
 
-    async def stop(self):
+    def _unload(self):
+        self._prefix = None
         if self.model is not None:
             self.model.lex.close()
             self.model = None
+
+    async def start(self):
+        if self._worker is not None:
+            raise RuntimeError("Decoder already loaded")
+        self._worker = ThreadPoolExecutor(max_workers=1, thread_name_prefix="qwen4")
+        try:
+            await self._submit(self._load)
+        except BaseException:
+            await self.stop()
+            raise
+
+    async def stop(self):
+        if self.busy or self._closing:
+            raise RuntimeError("Close the stream before stopping the decoder")
+        if self._worker is not None:
+            self._closing = True
+            closing = self._submit(self._unload)
+            try:
+                await asyncio.shield(closing)
+            except asyncio.CancelledError:
+                await asyncio.shield(closing)
+                raise
+            finally:
+                self._worker.shutdown(wait=False)
+                self._worker = None
+                self._closing = False
 
     async def capabilities(self):
         return EngineCapabilities(
@@ -78,32 +114,58 @@ class LocalQwen(EngineAdapter):
 
     def encode(self, messages):
         ids = self.codec.encode("<|im_start|>system\nReasoning effort is set to off.<|im_end|>\n")
-        for msg in messages:
+        boundary = 0
+        for i, msg in enumerate(messages):
             if msg.get("role") not in ("system", "user") or not isinstance(msg.get("content"), str):
                 raise ValueError("Only plain system and user messages are supported")
             ids.extend(self.codec.encode("<|im_start|>" + msg["role"] + "\n"))
             # Role delimiters belong to the harness, never to quoted messages.
             ids.extend(self.codec._ordinary(msg["content"]))
             ids.extend(self.codec.encode("<|im_end|>\n"))
+            if self.reuse_system and i == 0 and msg["role"] == "system":
+                boundary = len(ids)
         ids.extend(self.codec.encode("<|im_start|>assistant\n<think></think>"))
-        return ids
+        return ids, boundary
+
+    def _step(self, ids, boundary):
+        # Desk and Team supply their own first system message. Memory, quoted
+        # replies and user text come after that boundary and never enter a snapshot.
+        cached = 0
+        if boundary:
+            prefix = tuple(ids[:boundary])
+            if self._prefix is None or self._prefix[0] != prefix:
+                self._prefix = None
+                self.model.forward([list(prefix)])
+                self.network.mx.eval(self.model.cache)
+                # Eyelinux replaces the MLX arrays at each forward, so keep the
+                # evaluated leaves and copy the mutable containers on restore.
+                self._prefix = prefix, self.model.cache.copy()
+            else:
+                cached = boundary
+                self.model.history = [list(prefix)]
+                self.model.cache = self._prefix[1].copy()
+            ids = ids[boundary:]
+        logits = self.model.forward([ids])
+        return self.network.mx.argmax(logits, axis=-1).item(), cached
 
     async def stream(self, req):
-        if self.model is None or self.busy or req.tools:
+        if self.model is None or self.busy or self._closing or req.tools:
             raise RuntimeError("One loaded decoder, one text request at a time")
         limit = min(req.max_tokens, MAX_REPLY)
-        ids = self.encode(req.messages)
+        ids, boundary = self.encode(req.messages)
         if len(ids) + limit > CONTEXT:
             yield "This preview has 2,048 positions including the reply. Please shorten the task."
             return
         self.busy = True
         try:
-            self.model.reset()
-            req.stats.update(prompt_tokens=len(ids), generated_tokens=0)
+            req.stats.update(prompt_tokens=len(ids), generated_tokens=0, cached_tokens=0)
+            started = time.perf_counter()
             pending = []
-            for _ in range(limit):
-                logits = self.model.forward([ids])
-                token = self.network.mx.argmax(logits, axis=-1).item()
+            for i in range(limit):
+                token, cached = await self._submit(self._step, ids, boundary if i == 0 else 0)
+                if i == 0:
+                    req.stats.update(cached_tokens=cached,
+                                     first_token_ms=1000 * (time.perf_counter() - started))
                 if token in self.codec_module.STOP_IDS:
                     break
                 ids = [token]
@@ -113,12 +175,15 @@ class LocalQwen(EngineAdapter):
                 if not text.endswith("\ufffd"):
                     yield text
                     pending.clear()
-                await asyncio.sleep(.001)
             if pending:
                 yield self.codec.decode(pending)
         finally:
-            self.busy = False
-            self.model.reset()
+            # Cancelling the await cannot interrupt an MLX kernel. Queue reset
+            # behind it, before admitting another turn, even on cancellation.
+            try:
+                await asyncio.shield(self._submit(self.model.reset))
+            finally:
+                self.busy = False
 
     async def complete(self, req):
         return "".join([s async for s in self.stream(req)])
@@ -199,7 +264,7 @@ def preview(engine, port):
     return app
 
 
-def serve(decoder, model, port, state):
+def serve(decoder, model, port, state, *, reuse_system=False):
     os.chdir(state)
     os.environ.clear()
     os.environ.update(
@@ -212,7 +277,7 @@ def serve(decoder, model, port, state):
     )
     tempfile.tempdir = state
     import uvicorn
-    engine = LocalQwen(model, *load_decoder(decoder))
+    engine = LocalQwen(model, *load_decoder(decoder), reuse_system=reuse_system)
     uvicorn.run(preview(engine, port), host="127.0.0.1", port=port, access_log=False,
                 proxy_headers=False, workers=1)
 
@@ -222,6 +287,8 @@ def main():
     parser.add_argument("--decoder", required=True, type=Path, help="Trusted Eyelinux qwen4 source")
     parser.add_argument("--model", required=True, type=Path, help="Verified oQ8e checkpoint directory")
     parser.add_argument("--port", type=int, default=8765)
+    parser.add_argument("--reuse-system", action="store_true",
+                        help="Cache just the first system message in RAM. Splitting the prompt can change replies.")
     args = parser.parse_args()
     if not 1024 <= args.port <= 65535:
         parser.error("Choose a port between 1024 and 65535")
@@ -237,7 +304,7 @@ def main():
     (ROOT / "out").mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory(dir=ROOT / "out") as state:
         try:
-            serve(decoder, model, args.port, state)
+            serve(decoder, model, args.port, state, reuse_system=args.reuse_system)
         finally:
             os.chdir(previous)
 

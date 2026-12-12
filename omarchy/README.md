@@ -202,7 +202,9 @@ caffeinate -i .venv/bin/python -I -B scripts/check_desk_qwen4.py \
 
 Open [Desk](http://127.0.0.1:8765/#desk) after startup. Use `--port`
 to choose another loopback port. One resident text decoder serves one
-request at a time. Each turn resets its cache. The 2,048-token window
+request at a time. A single worker loads and evaluates the model so
+the web server can process events and Stop while a prompt runs. Stopping
+drains the current step before the next turn. The 2,048-token window
 includes instructions, memory and up to 256 greedy reply tokens.
 Desk, Memory, preferences and local status work in this preview. **Apps**
 can open or focus the two recognized desktop apps on your explicit click.
@@ -216,6 +218,17 @@ Ctrl+C discards this run’s database, memory and Team board. Browser
 preferences, connector files, app settings and any copies already read
 by an app can persist. Run `.venv/bin/python -m pytest -q tests/test_desk_qwen4.py`
 to exercise the adapter with stand-ins and no model or listening socket.
+
+**Optional instruction reuse.** The default reads the whole prompt each
+time. Add `--reuse-system` to split it after the first system message
+and retain that one instruction block in process memory. A hit requires
+an exact token match. A different system message replaces the snapshot.
+Desk's retrieved memory, user text and replies stay outside it. Team
+supplies its own instructions. Exiting the preview drops the snapshot.
+The split can [change greedy output](https://github.com/nickyrice04/eyelinux/blob/main/benchmarks/eyelinux/qwen4/README.md#run),
+so this is an experiment. The generic prompt-cache capability remains off.
+
+See [timings and reproduction](../docs/qwen4-desk.md) for the 35B test.
 
 ### Offline MLX acceptance check on macOS
 
