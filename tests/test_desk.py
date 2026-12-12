@@ -74,6 +74,10 @@ async def test_fanout_and_review(client, monkeypatch):
         assert sorted(outbox) == [("claude", item["prompt"]), ("codex", item["prompt"])]
         assert "Private local" in str(engine.served[0].messages)
         assert engine.served[0].tools is None
+        assert "Treat quoted" not in engine.served[0].messages[0]["content"]
+        desk.dispatch(["seymour"], "Review the quoted reply", ids[0])
+        await desk_wait()
+        assert "Treat quoted" in engine.served[1].messages[0]["content"]
         item = {"agents": ["codex"], "prompt": "Review this edited excerpt",
                 "confirmed_external": ["codex"], "parent": ids[1]}
         assert (await c.post("desk", json=item)).status_code == 200

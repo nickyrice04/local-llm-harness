@@ -91,7 +91,7 @@ programs on the same machine. Never expose or reverse-proxy it.
    button drafts a question for Seymour and leaves sending to you.
 4. In the owner's Hyprland bindings file, source
    `~/.local/share/seymour/omarchy/bindings.conf` after checking
-   **Super+Shift+Y** for conflicts. In the owner's Waybar JSONC,
+   **Super+Ctrl+Y** for conflicts. In the owner's Waybar JSONC,
    include the module object from `waybar.json` and put
    `image#seymour` in `modules-right` where the agent icon belongs.
    Preserve the previous files for undo. Reload the bar and bindings
@@ -147,3 +147,58 @@ separation of jobs and providers, individual stop controls and memory
 reindexing. The implementation is original AGPL-3.0-or-later code.
 Seymour's existing art drives the main window. The miniature Waybar
 sprites are newly drawn for this size.
+
+### Offline MLX acceptance check on macOS
+
+Use a trusted local checkpoint with a matching installed MLX environment.
+
+```sh
+caffeinate -i .venv/bin/python -I -B scripts/check_desk_mlx.py /path/to/verified/checkpoint
+```
+
+The script creates temporary project-local state, runs Seymour's real
+startup probes and scheduler with a fresh loopback MLX server, and posts
+a copy check and two wordings of one arithmetic question through Desk's
+ASGI endpoint at temperature 0. It requires exact answers and returns
+nonzero for any mismatch. It removes its database, logs and caches on exit.
+Short-answer latency is a functional check only.
+
+For a temporary interactive session, add `--serve` before the checkpoint
+path. Open [Desk](http://127.0.0.1:8765/#desk). Use Desk and Memory only
+in this preview. Other tools, network actions and account integrations are
+disabled, and replies are capped at 64 tokens. Stop with Ctrl+C. Temporary
+server data is deleted on exit. The browser's UI preferences may persist.
+
+The suggested shortcut avoids the YouTube binding in
+[Omarchy's default configuration](https://github.com/omacom/omarchy/blob/master/config/hypr/bindings.conf).
+Check the actual installed bindings before enabling it.
+
+**Measured on macOS, December 11, 2026.** Qwen2.5-0.5B-Instruct 4-bit,
+mlx-lm 0.31.3, AC, 64-token cap, no draft, greedy decoding. The first
+Desk build copied `blue` in 0.095 seconds and answered `17 + 25` with
+`32` in 0.079 seconds. The same incorrect sum occurred at temperature 0.7.
+These are individual completed-turn times, including the scheduler.
+The harness completed the request correctly even when the answer was wrong.
+
+Using one resident model at temperature 0, the words *17 plus 25*
+returned `17 + 25 = 42` without a system prompt, `42` with Seymour's
+default persona and `32` with additional peer instructions. The symbolic
+form gave `32` in all three cases. Eight more sums compared the persona
+with and without the extra instructions, using the same
+*What is A plus B? Give only the number.* template.
+
+| Inputs | Persona only | With peer instructions |
+|---|---:|---:|
+| 14 and 27 | 31 | 31 |
+| 24 and 33 | 57 | 57 |
+| 26 and 17 | 33 | 33 |
+| 8 and 13 | 11 | 11 |
+| 48 and 15 | 63 | 53 |
+| 35 and 22 | 57 | 57 |
+| 3 and 9 | 12 | 12 |
+| 19 and 25 | 44 | 44 |
+| Exact answers | 5/8 | 4/8 |
+
+Keep peer instructions for actual handoffs. The small sample shows
+sensitivity to wording. It cannot establish a general quality advantage.
+This checkpoint is useful for testing the plumbing and unreliable for arithmetic.
