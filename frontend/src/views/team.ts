@@ -11,8 +11,8 @@ type App = Exclude<Agent, "seymour">;
 type Applications = Record<App, {app: string; installed: boolean; workspace: number | null; bring: boolean}>;
 type Message = {
   id: number; sender: Agent | "owner"; recipient: Agent; text: string;
-  status: "review" | "ready" | "running" | "done" | "cancelled" | "failed";
-  parent: number | null; answer: string;
+  status: "review" | "ready" | "running" | "returning" | "done" | "cancelled" | "failed";
+  parent: number | null; answer: string; is_reply?: boolean;
 };
 type Team = {
   enabled: boolean;
@@ -22,7 +22,7 @@ type Team = {
 const action = (label: string, click: () => void) => el("button", {type: "button", onclick: click}, label);
 const disclosure = "Apps can send text to local Seymour and read those replies directly. No workspace or history is shared. You review every handoff to another app. Turning off Team clears its messages.";
 const states = {review: "Needs review", ready: "In app inbox", running: "Working",
-  done: "Complete", cancelled: "Cancelled", failed: "Failed"};
+  returning: "Reply awaiting review", done: "Complete", cancelled: "Cancelled", failed: "Failed"};
 
 async function post<T>(path: string, data?: unknown): Promise<T> {
   const response = await fetch("/api/" + path, {
@@ -39,6 +39,10 @@ export function teamPanel(show: () => void, dialog: (title: string, ...content: 
   let closed = false, pending = false, launching = false, version = 0;
   let team: Team | undefined, dest: Agent = "seymour", parent: number | null = null;
   let last = "", lastApps = "", eraseNotice = 0;
+  // The host owns the nested displays. In its browser, never issue a
+  // native launch/focus request to the desktop outside the host.
+  const params = new URLSearchParams(location.search);
+  const hosted = params.get("host") === "wayland";
   const apps = el("div.desk-apps");
   const appNotice = el("div.desk-app-notice", {role: "status"});
   const badge = el("span.team-badge", {"aria-live": "polite"});
@@ -131,7 +135,7 @@ export function teamPanel(show: () => void, dialog: (title: string, ...content: 
       names[m.recipient], status);
     const buttons = el("div.desk-actions");
     if (m.status === "review") {
-      const check = action("Review handoff", () => review(m));
+      const check = action(m.is_reply ? "Review reply" : "Review handoff", () => review(m));
       check.className = "team-review";
       buttons.append(check);
     }
@@ -170,7 +174,7 @@ export function teamPanel(show: () => void, dialog: (title: string, ...content: 
     enable.hidden = next.enabled;
     if (next.enabled) {
       hint.replaceChildren("In the receiving app, ask the agent to call ", el("code", {}, "team_inbox"),
-        " to collect approved tasks.");
+        " for approved tasks. The sender can fetch approved replies with ", el("code", {}, "team_result"), ".");
     } else hint.textContent = disclosure;
     if (wasEnabled !== next.enabled || (!hadMessages && next.messages.length > 0)) details.open = !next.enabled || !next.messages.length;
     const connected = next.agents.filter(a => a.name !== "seymour" && a.connected).length;
@@ -183,7 +187,9 @@ export function teamPanel(show: () => void, dialog: (title: string, ...content: 
         agent.name === "seymour" ? (agent.connected ? "Ready" : "Unavailable") :
           agent.connected ? "Connected" : next.enabled ? "Awaiting MCP" : "Off"))));
     const tail = body.scrollHeight - body.scrollTop - body.clientHeight < 36;
-    listing.replaceChildren(...next.messages.map(message));
+    // Once released, the original task displays the approved answer.
+    const rows = next.messages.filter(m => !(m.is_reply && m.status === "done"));
+    listing.replaceChildren(...rows.map(message));
     controls();
     if ((tail || scroll) && next.enabled) body.scrollTop = body.scrollHeight;
   }
@@ -214,7 +220,7 @@ export function teamPanel(show: () => void, dialog: (title: string, ...content: 
   }
 
   async function launch(agent: App, action: "open" | "here") {
-    if (launching || closed) return;
+    if (hosted || launching || closed) return;
     launching = true; window.clearTimeout(eraseNotice);
     appNotice.textContent = "Opening " + names[agent] + "…";
     try {
@@ -251,11 +257,25 @@ export function teamPanel(show: () => void, dialog: (title: string, ...content: 
     } catch { appNotice.textContent = "App list unavailable"; }
   }
   compose.hidden = disable.hidden = enable.hidden = true;
-  void sync(); void refreshApps();
+  void sync();
   const timer = window.setInterval(() => void sync(), 3000);
-  const appsTimer = window.setInterval(() => void refreshApps(), 12000);
+  let appsTimer: number | undefined;
+  if (hosted) {
+    const requested = params.get("apps")?.split(",") ?? [];
+    for (const agent of ["claude", "codex"] as const) {
+      if (!requested.includes(agent)) continue;
+      apps.append(el("div", {className: "desk-host-tab " + agent},
+        symbol(agent), agent === "claude" ? "Claude Desktop" : "Codex",
+        el("kbd", {}, agent === "claude" ? "Ctrl+2" : "Ctrl+3")));
+    }
+    appNotice.textContent = apps.childElementCount ? "Switch apps with the tabs above." :
+      "Only Desk was requested. Choose more apps in the host launcher.";
+  } else {
+    void refreshApps();
+    appsTimer = window.setInterval(() => void refreshApps(), 12000);
+  }
   return {
-    button, panel, apps, appNotice, draft,
+    button, panel, apps, appNotice, draft, hosted,
     focus() { controls(); if (team?.enabled) entry.focus(); void sync(); },
     destroy() { closed = true; window.clearTimeout(eraseNotice); window.clearInterval(timer); window.clearInterval(appsTimer); },
   };

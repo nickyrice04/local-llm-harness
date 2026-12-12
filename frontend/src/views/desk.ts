@@ -279,7 +279,9 @@ export function show(container: HTMLElement, open: (page: string) => void): View
     const status = board?.agents[agent];
     if (!status) return;
     if (agent !== "seymour" && board?.preview_model) {
-      dialog("Local preview", el("p", {}, "CLI requests are off. Use Apps to open a desktop app or Team to share a reviewed task."));
+      dialog("Local preview", el("p", {}, team.hosted ?
+        "CLI requests are off. Switch apps with the tabs above or use Team to share a reviewed task." :
+        "CLI requests are off. Use Apps to open a desktop app or Team to share a reviewed task."));
       return;
     }
     if (agent !== "seymour" && !lit(status)) {
@@ -338,7 +340,7 @@ export function show(container: HTMLElement, open: (page: string) => void): View
   });
   rail.append(el("div.desk-brand", {}, symbol("desk"), "Desk", closeRail),
     fresh, team.button, find, all,
-    el("div.desk-sub", {}, "Apps"), team.apps, team.appNotice,
+    el("div.desk-sub", {}, team.hosted ? "Host tabs" : "Apps"), team.apps, team.appNotice,
     el("div.desk-sub", {}, "Text channels"), agentList,
     recentLabel, threadList, links);
   const compare = small("compare", "Compare side by side", () => { columns = !columns; render(true); });
@@ -536,7 +538,7 @@ export function show(container: HTMLElement, open: (page: string) => void): View
     live.textContent = pulse.state === "tea" ? engineLabel + " ready" :
       pulse.state === "blocked" ? "Needs approval" : engineLabel + " " + pulse.state;
     live.classList.toggle("online", !!pulse.slots);
-    windows.hidden = !next.desktop;
+    windows.hidden = team.hosted || !next.desktop;
     links.querySelectorAll<HTMLButtonElement>("[data-view]").forEach(b => {
       b.hidden = !!next.preview_model && b.dataset.view !== "memory";
     });

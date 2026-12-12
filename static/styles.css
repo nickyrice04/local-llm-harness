@@ -2042,6 +2042,7 @@ body.desk-preview #sessions { display: none; }
 .desk-brand { height: 58px; }
 .desk-rail .desk-sub { margin-top: 13px; }
 .desk-rail .desk-apps > div { display: flex; align-items: center; }
+.desk-host-tab { gap: 9px; padding: 6px 10px; font-size: 13.5px; min-height: 34px; }
 .desk-apps button:first-child { flex: 1; min-width: 0; }
 .desk-apps button:first-child > :last-child { margin-left: auto; font-size: 11px; color: var(--muted); }
 .desk-apps button:first-child > .symbol:last-child { width: 16px; height: 16px; }
@@ -2079,7 +2080,7 @@ body.desk-preview #sessions { display: none; }
 .team-title .symbol:first-of-type { width: 15px; color: var(--muted); }
 .team-title .symbol + .symbol { color: var(--tone); }
 .team-title span { font-size: 12px; font-weight: 420; color: var(--muted); margin-left: auto; }
-.team-title span.review { color: var(--warn); }
+.team-title span:is(.review, .returning) { color: var(--warn); }
 .team-title span.ready { color: var(--accent); }
 .team-title span.failed { color: var(--danger); }
 .team-text, .team-answer { font-size: 14.5px; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; unicode-bidi: plaintext; }
