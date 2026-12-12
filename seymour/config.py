@@ -100,6 +100,11 @@ class Settings(BaseSettings):
     host: str = "127.0.0.1"         # again: loopback only
     port: int = 8000                # 8080 is llama-server; we take 8000
 
+    # Desk defaults to local only. The owner opts in to launching official
+    # CLIs, separately from approving each outgoing prompt.
+    desk_cloud: bool = False
+    desktop: bool = False
+
     # --- Generation defaults -------------------------------------------------
     max_tokens: int = 2048          # per-reply cap so a runaway generation
                                     # cannot hold a slot forever

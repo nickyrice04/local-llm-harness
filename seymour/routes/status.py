@@ -8,6 +8,7 @@ come from here.
 
 import re
 import subprocess
+import sys
 import time
 from importlib.metadata import PackageNotFoundError
 from importlib.metadata import version as _pkg_version
@@ -15,6 +16,7 @@ from importlib.metadata import version as _pkg_version
 from fastapi import APIRouter
 
 from seymour import runtime
+from seymour.routes.desk import pulse
 from seymour.agent import power
 from seymour.db import get_state, set_state
 
@@ -42,6 +44,7 @@ async def status():
     stats = await runtime.engine.stats() if runtime.engine else None
     return {
         "version": app_version(),
+        "pulse": pulse(),
         "capabilities": caps.__dict__ if caps else None,
         # The model profile (engine/profile.py), with its one-line summary.
         "profile": ({**runtime.profile.__dict__, "summary": runtime.profile.summary(),
@@ -131,6 +134,8 @@ def _memory_info() -> dict:
     if cached and now - ts < 2.0:
         return cached
     try:
+        if sys.platform != "darwin":
+            raise OSError
         out = subprocess.run(["vm_stat"], capture_output=True,
                              text=True, timeout=2).stdout
         page = int(re.search(r"page size of (\d+) bytes", out).group(1))
@@ -176,6 +181,8 @@ def _gpu_info() -> dict:
     omits the line rather than showing a made-up zero.
     """
     global _gpu_cache
+    if sys.platform != "darwin":
+        return {"gpu_percent": None}
     ts, value = _gpu_cache
     now = time.monotonic()
     if now - ts < 2.0:

@@ -1,0 +1,31 @@
+#!/bin/sh
+set -eu
+case "${1:-desk}" in
+  desk) page='#desk' ;;
+  chat) page='' ;;
+  *) echo "Usage: summon [desk|chat]" >&2; exit 2 ;;
+esac
+systemctl --user start seymour.service
+# Starting the service returns before the model handshake finishes. Never
+# open a different app on a port collision, or launch another engine.
+attempt=0
+while ! curl --noproxy '*' --silent --fail --max-time 1 http://127.0.0.1:8765/api/desk/pulse | grep -q '"state":'; do
+  if ! systemctl --user is-active --quiet seymour.service || [ "$attempt" -ge 300 ]; then
+    notify-send 'Seymour' 'Desk did not start. Check the Seymour user service.'
+    exit 1
+  fi
+  attempt=$((attempt+1))
+  sleep 1
+done
+if [ -n "$page" ] && hyprctl -j clients 2>/dev/null | python3 -I -c '
+import json,sys
+sys.exit(0 if any(x.get("class") == "seymour-desk" and x.get("mapped")
+                  for x in json.load(sys.stdin)) else 1)
+' && [ "$(hyprctl dispatch focuswindow 'class:^(seymour-desk)$' 2>/dev/null)" = ok ]; then
+  exit 0
+fi
+url="http://127.0.0.1:8765/$page"
+if command -v chromium >/dev/null 2>&1; then
+  exec chromium --class=seymour-desk --app="$url"
+fi
+exec xdg-open "$url"

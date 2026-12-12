@@ -474,3 +474,8 @@ def save_engine_settings(changes: dict) -> dict:
         key, _ = _ENGINE_KEYS[name]
         set_state(key, str(value))
     return engine_settings()
+
+
+def changing_model() -> bool:
+    """The swap lock covers teardown, loading and capability probes."""
+    return _swap_lock.locked()

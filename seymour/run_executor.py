@@ -1487,3 +1487,8 @@ def _diff_of(path: str | None, before: str) -> dict | None:
     removed = sum(1 for l in lines[2:] if l.startswith("-"))
     cut = len(lines) > DIFF_MAX_LINES
     return {"lines": lines[:DIFF_MAX_LINES], "added": added, "removed": removed, "truncated": cut}
+
+
+def needs_owner() -> bool:
+    """Non-sensitive status for the companion, including approvals and questions."""
+    return bool(_pending or _questions)

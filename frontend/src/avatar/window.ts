@@ -42,6 +42,7 @@ export function setVitals(v: Vitals | null): void {
 
 interface Status {
   version?: string;
+  pulse?: { state: string };
   capabilities: { model_id: string; total_slots: number;
                   measured_speedup: number; engine_name?: string } | null;
   scheduler: {
@@ -222,8 +223,8 @@ export function initAvatarWindow(): void {
     // every number measured meanwhile is a duty-cycle average.
     if (status.battery?.on_battery) {
       rows.push(el("div.metric-note.warn",
-        { title: "the GPU is power-managed on battery: generation runs in bursts, and handshake numbers taken now are not representative — plug in to measure" },
-        `on battery ${status.battery.percent ?? "?"}% · gpu duty-cycled`));
+        { title: "Measure on AC for a repeatable comparison." },
+        `on battery ${status.battery.percent ?? "?"}%`));
     }
     // MTP: on = free speed on structured output; available-but-off =
     // speed sitting on the table, with the reason named.
@@ -296,13 +297,16 @@ export function initAvatarWindow(): void {
   /** One refresh: fetch the status, then repaint the title bar, the
    *  vitals, the slots and the version footer from it. */
   const refreshHealth = async () => {
+    if (document.hidden || document.body.classList.contains("at-desk")) return;
     try {
       lastStatus = await get<Status>("/api/status");
     } catch {
       lastStatus = null;
     }
     const status = lastStatus;
+    window.dispatchEvent(new CustomEvent("seymour:pulse", { detail: status }));
     if (!status) setOnline("off", "OFFLINE", "the server did not answer");
+    else if (status.pulse?.state === "loading") setOnline("busy", "LOADING");
     else if (!status.capabilities) setOnline("off", "OFFLINE", "no model loaded");
     else if (status.scheduler?.draining) setOnline("busy", "UNLOADING", "unload requested — finishing running work");
     else setOnline("on", "ONLINE", `${status.capabilities.model_id} · ${status.capabilities.engine_name ?? "engine"}`);

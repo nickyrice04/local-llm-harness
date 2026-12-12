@@ -19,6 +19,7 @@ import { icon } from "./icons";
 import { maybeShowTour } from "./onboarding";
 import { initSessionsRail } from "./sessions";
 import * as chat from "./views/chat";
+import * as desk from "./views/desk";
 import * as agent from "./views/agent";
 import * as primary from "./views/primary";
 import * as research from "./views/research";
@@ -74,6 +75,7 @@ const sessionsBox = document.getElementById("sessions")!;
 /** view name → its factory. Each returns a handle for teardown. */
 const VIEWS: Record<string, () => ViewHandle> = {
   chat: () => chat.show(viewRoot),
+  desk: () => desk.show(viewRoot, show),
   // The Trajectory tab (2026-09-15: the Runs trace and the session's
   // story merged into one view — every step, in order, with a timeline).
   trajectory: () => trajectory.show(viewRoot),
@@ -103,6 +105,9 @@ export function activeView(): string {
  *  history are reachable from any tab (it lives outside the view root). */
 export function show(name: string): void {
   current?.destroy();
+  if (name === "desk" || currentName === "desk") {
+    history.replaceState(null, "", location.pathname + location.search + (name === "desk" ? "#desk" : ""));
+  }
   currentName = name in VIEWS ? name : "chat";
   current = (VIEWS[name] ?? VIEWS.chat!)();
   document.querySelectorAll<HTMLButtonElement>(".nav-btn").forEach((button) => {
@@ -119,7 +124,7 @@ export function show(name: string): void {
 // collapsed rail can hide it and keep the icon; the title carries the
 // name for the tooltip that then stands in for it.
 const NAV: [string, string][] = [
-  ["chat", "Chat"], ["trajectory", "Trajectory"], ["research", "Research"],
+  ["chat", "Chat"], ["desk", "Desk"], ["trajectory", "Trajectory"], ["research", "Research"],
   ["primary", "Primary"], ["models", "Models"], ["memory", "Memory"],
   ["gallery", "Gallery"], ["soul", "Soul"], ["settings", "Settings"],
 ];
@@ -149,5 +154,7 @@ void toggleCode;
 initSessionsRail(sessionsBox);
 
 // Land on chat, and offer the tour on a first launch.
-show("chat");
-maybeShowTour(document.getElementById("overlay-root")!);
+const atDesk = location.hash === "#desk";
+show(atDesk ? "desk" : "chat");
+if (!atDesk) maybeShowTour(document.getElementById("overlay-root")!);
+window.addEventListener("hashchange", () => { if (location.hash === "#desk") show("desk"); });

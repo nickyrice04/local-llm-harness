@@ -25,8 +25,8 @@ const STEPS: Step[] = [
   {
     title: "Hi — I'm Seymour!",
     scene: "idle",
-    body: "A local-first AI workspace: every model, every conversation, "
-      + "every memory lives on THIS machine — nothing you type leaves it. "
+    body: "I use your local model and memory. Desk can also send a task "
+      + "to Claude or Codex when you choose to share it. "
       + "I'm named after Seymour Papert, and with three eyes… I see more.",
   },
   {

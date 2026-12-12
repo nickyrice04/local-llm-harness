@@ -17,7 +17,8 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
 
-from seymour import live_runs, runtime
+from seymour import desk, live_runs, runtime
+from seymour.routes.desk import router as desk_router
 from seymour.agent.discrete import discrete
 from seymour.agent.manager import AgentManager
 from seymour.config import settings
@@ -80,6 +81,7 @@ async def lifespan(app: FastAPI):
     logger.info("Seymour starting")
     # 1. The database (idempotent create of missing tables).
     init_db()
+    desk.startup()
 
     # 2. The engine + handshake + scheduler — IF a model exists yet, and
     #    the user didn't deliberately Unload last session (that choice
@@ -139,6 +141,7 @@ async def lifespan(app: FastAPI):
     # Shutdown mirrors startup, in reverse.
     from seymour import mcp
     await mcp.manager.shutdown()          # child servers stop with us
+    await desk.shutdown()
     await live_runs.shutdown()            # detached chat runs stop; partial replies persist
     from seymour.tools import jobs, shell as shell_tools
     await jobs.kill_all()                 # background jobs (servers, builds) die with the app
@@ -154,6 +157,7 @@ async def lifespan(app: FastAPI):
 # The FastAPI app itself: title, lifecycle, routes.
 app = FastAPI(title="Seymour", lifespan=lifespan)
 # Every feature router (thin; the subsystems do the work).
+app.include_router(desk_router)
 app.include_router(chat_router)
 app.include_router(agent_router)
 app.include_router(tasks_router)

@@ -8,6 +8,14 @@ three eyes, he helps you *see more*.
 
 ![status](https://img.shields.io/badge/runs-entirely_on_your_machine-5b7fc7)
 
+## Seymour Desk
+
+[Open the Eyelinux setup guide](omarchy/README.md) for the shared three-agent
+workspace, editable memory, Hyprland shortcut and Waybar companion.
+On a running instance, choose **Desk** or append `#desk` to the address.
+Seymour is local by default. The Claude and Codex columns need explicit
+opt-in and a review before each external send.
+
 ## What it does
 
 - **Chat** with any local GGUF model, streaming, with persistent history.
@@ -60,8 +68,8 @@ echo 'SEYMOUR_MODEL_PATH=/path/to/your-model.gguf' > .env
 
 Open <http://127.0.0.1:8000>. First launch shows a short tour. Everything —
 model, database, memory, soul — lives on your machine; the only network
-traffic is Hugging Face downloads you start and web searches your agent
-runs.
+traffic by default comes from model downloads, web tools and any integrations
+you configure. External Desk turns are optional.
 
 Tests (no model needed — the scheduler is proven against a fake engine):
 

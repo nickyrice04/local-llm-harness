@@ -1,0 +1,9 @@
+{
+  "image#seymour": {
+    "exec": "python3 -I ~/.local/share/seymour/omarchy/waybar.py",
+    "size": 26,
+    "interval": 2,
+    "on-click": "~/.local/share/seymour/omarchy/summon",
+    "on-click-right": "~/.local/share/seymour/omarchy/summon chat"
+  }
+}

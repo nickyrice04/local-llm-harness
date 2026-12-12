@@ -1,0 +1,19 @@
+[Unit]
+Description=Seymour local AI and Desk
+After=graphical-session.target
+PartOf=graphical-session.target
+
+[Service]
+Type=simple
+WorkingDirectory=%h/.local/share/seymour
+Environment="PATH=%h/.local/bin:/usr/local/bin:/usr/bin"
+Environment=SEYMOUR_DESKTOP=1
+Environment=SEYMOUR_PORT=8765
+Environment=SEYMOUR_DESK_CLOUD=0
+EnvironmentFile=-%h/.config/seymour/desk.env
+ExecStart=%h/.local/share/seymour/.venv/bin/python -m uvicorn seymour.app:app --host 127.0.0.1 --port 8765 --no-access-log
+UMask=0077
+TimeoutStopSec=30
+
+[Install]
+WantedBy=graphical-session.target

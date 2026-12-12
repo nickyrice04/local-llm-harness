@@ -71,11 +71,20 @@ export class Avatar {
   ) {
     this.ctx = canvas.getContext("2d")!;
     this.subscribe();
+    window.addEventListener("seymour:pulse", (event) => {
+      const facts = (event as CustomEvent).detail;
+      this.engineReady = facts != null && !["unloaded", "loading"].includes(facts.pulse.state);
+      this.taskRunning = facts?.pulse.state === "working";
+      this.taskBlocked = facts?.pulse.state === "blocked";
+      this.onBattery = !!facts?.battery?.on_battery;
+      this.derive();
+    });
     // The ANIMATION clock: flips frames only. State changes come from
     // events — but note derive() runs here too, because two states decay
     // by TIME (tea expires; 'waiting' falls back to working): the clock
     // may notice an expiry, never invent activity.
     setInterval(() => {
+      if (document.hidden || !this.canvas.getClientRects().length) return;
       this.frame = 1 - this.frame;
       this.derive();
       this.paint();
@@ -94,7 +103,7 @@ export class Avatar {
     // Seed the facts from the status endpoint: events only report
     // TRANSITIONS, and a page opened after startup would otherwise show
     // "sleeping" forever on an engine that is already up.
-    this.seed();
+    if (this.canvas.getClientRects().length) this.seed();
   }
 
   /** Match the canvas' logical resolution to the frame's current shape.
@@ -134,10 +143,14 @@ export class Avatar {
   private subscribe(): void {
     on("engine", (e) => {
       if (["ready", "handshake_done", "swapped"].includes(e.type)) this.engineReady = true;
-      if (["loading", "swapping", "stopped", "swap_failed"].includes(e.type)) this.engineReady = false;
+      if (["loading", "swapping", "stopped", "swap_failed", "unloaded"].includes(e.type)) this.engineReady = false;
       this.derive();
     });
     on("agent", (e) => this.onAgentEvent(e));
+    on("scheduler", (e) => {
+      const slots = e.data.snapshot?.active;
+      if (slots?.length) { this.taskRunning = true; this.derive(); }
+    });
     on("connection", () => { this.engineReady = false; this.derive(); });
     // Battery is a badge, not a state — the agent keeps working, slower.
     on("agent", (e) => {
@@ -198,7 +211,7 @@ export class Avatar {
   private paint(): void {
     // Blink logic: the closed-eye frame appears only occasionally (1 in
     // ~4 animation ticks) so idling reads calm, not twitchy.
-    const blink = this.frame === 1 && Math.random() < 0.28;
+    const blink = prefs().motion !== "reduced" && this.frame === 1 && Math.random() < 0.28;
     drawScene(this.ctx, {
       state: this.state,
       frame: prefs().motion === "reduced" ? 0 : this.frame,

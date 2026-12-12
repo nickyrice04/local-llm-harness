@@ -37,6 +37,12 @@ function pixelIcon(rows: string[]): SVGSVGElement {
 
 /** The grids. Kept together so the whole set can be eyeballed as art. */
 const GRIDS: Record<string, string[]> = {
+  desk: [
+    "................", "................", ".##############.", "#....#....#....#",
+    "#....#....#....#", "################", "#....#....#....#", "#....#....#....#",
+    "#....#....#....#", "#....#....#....#", "#....#....#....#", "#....#....#....#",
+    ".##############.", "................", "................", "................",
+  ],
   // Seymour's eye — the brand mark ("see more"): a lens, a ring iris, a pupil.
   eye: [
     "................",

@@ -349,6 +349,22 @@ class GalleryImage(Base):
 #  App state                                                                  #
 # --------------------------------------------------------------------------- #
 
+class DeskTurn(Base):
+    """One agent's text response to an explicit owner-approved prompt."""
+    __tablename__ = "desk_turns"
+    __table_args__ = {"sqlite_autoincrement": True}
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    agent: Mapped[str]
+    prompt: Mapped[str] = mapped_column(Text)
+    parent: Mapped[int | None]
+    status: Mapped[str] = mapped_column(default="running")
+    started: Mapped[float]
+    finished: Mapped[float | None]
+    answer: Mapped[str] = mapped_column(Text, default="")
+    error: Mapped[str] = mapped_column(default="")
+
+
 class AppState(Base):
     """A tiny key/value table for one-off application state.
 

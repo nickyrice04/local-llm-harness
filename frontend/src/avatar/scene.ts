@@ -464,6 +464,12 @@ export function drawScene(ctx: CanvasRenderingContext2D, input: SceneInput): voi
       eyes: input.blink ? "closed" : "open",
       mouth: "open", brows: "neutral",
     }, p);
+    // Two curls of steam drift one pixel apart above the little cup.
+    const cupX = bl.ox + 60 * bl.k, cupY = bl.oy + 80 * bl.k;
+    for (let j = 0; j < 2; j++) {
+      glyph(cupX + (j * 4 + input.frame) * bl.k, cupY - (9 + j * 4 + input.frame) * bl.k,
+        [".#","#.","#.",".#",".#"], p.mid);
+    }
     if (input.onBattery) batteryBadge(w, p);
     return;
   }
@@ -522,6 +528,12 @@ export function drawScene(ctx: CanvasRenderingContext2D, input: SceneInput): voi
   // The head's right shoulder in canvas pixels (bubbles hang off it).
   const hx = bl.ox + (DESK_SCENE.eyes[2]![0] + 10) * bl.k;
   const hy = bl.oy + (DESK_SCENE.eyes[2]![1] - 14) * bl.k;
+  if (s === "working") {
+    // Alternating key highlights and the CRT's tiny activity lamp.
+    const k = bl.k;
+    rect(bl.ox + (input.frame ? 72 : 96)*k, bl.oy + (input.frame ? 83 : 87)*k, 4*k, k, p.white);
+    rect(bl.ox + 23*k, bl.oy + 88*k, 2*k, 2*k, input.frame ? p.horn : p.mid);
+  }
   if (s === "sleeping") {
     // A trail of z's floating up, stepping with the clock.
     const off = input.frame ? S : 0;
@@ -530,6 +542,10 @@ export function drawScene(ctx: CanvasRenderingContext2D, input: SceneInput): voi
     glyph(hx + 12 * S, hy - 16 * S - off, ZEE, p.ink);
   }
   if (s === "blocked") {
+    // His near paw lifts from the keyboard to wave.
+    const k = bl.k, x = bl.ox + (59 + input.frame * 4) * k, y = bl.oy + (55 - input.frame * 3) * k;
+    outlined(x, y + 5*k, 11*k, (16 + input.frame*3)*k, 5*k, p.body, p.line);
+    paw(x - 2*k, y, 14*k, 13*k, p);
     // A speech bubble with a bobbing question mark: "I need you!"
     const bob = input.frame ? S : 0;
     outlined(hx, hy - 10 * S - bob, 13 * S, 13 * S, 3 * S, p.white, p.line);
