@@ -10,13 +10,22 @@ three eyes, he helps you *see more*.
 
 ## Seymour Desk
 
-[Open the Eyelinux setup guide](omarchy/README.md) for the shared three-agent
-workspace, editable memory, Hyprland shortcut and Waybar companion.
-On a running instance, choose **Desk** or append `#desk` to the address.
-Seymour is local by default. Claude and Codex need explicit opt-in and
-review before each external send. The task sidebar shows all three agents.
-Read their replies in a shared transcript or compare them side by side.
-Press **⌘K** or **Ctrl+K** to search recent tasks and actions.
+Open **Desk** or append `#desk` to a running Seymour instance. Start with
+a local model and use **⌘K** or **Ctrl+K** to search recent tasks and actions.
+
+- [**Apps**](docs/native-apps.md) opens or focuses Claude Desktop and
+  ChatGPT · Codex. Opening a window sends no message.
+- [**Team**](docs/team.md) gives both apps optional local MCP tools. They
+  can ask Seymour for a short summary, extraction or check and read his
+  reply directly. You review every handoff to a desktop app. The receiving
+  agent calls `team_inbox` to collect approved work.
+- **Text channels** puts local replies and optional Claude and Codex CLI
+  replies in one transcript or side by side. External CLI turns require
+  separate opt-in and prompt review.
+
+See the [Eyelinux setup guide](omarchy/README.md) for editable memory,
+Hyprland shortcuts, Waybar and the local Qwen4 preview. The experimental
+[Linux host](omarchy/host/README.md) groups native clients in one window.
 
 ## What it does
 

@@ -24,8 +24,9 @@ code and append `#desk` to its URL. Never run two processes on one database.
 - Try a task such as *Give me two ways to measure the energy used by one
   answer*. Press **Ctrl+Enter** or **⌘+Enter**. A conversation in Desk is
   explicit. **Follow up** quotes the previous exchange into the draft.
-  Edit it before sending. **→ Codex** or **→ Claude** prepares a review
-  the same way. Choosing several recipients starts parallel turns.
+  Edit it before sending. The arrows to **Codex CLI** or **Claude CLI**
+  prepare a draft the same way. Choosing several text recipients starts
+  parallel turns. Use the Team icon for a desktop app handoff.
 - The sidebar shows real availability. **CLI found** means the command
   is present. Sign-in remains unverified. Select an agent in the sidebar
   to target it alone or use the recipient checkboxes for multiple agents.
@@ -40,15 +41,36 @@ code and append `#desk` to its URL. Never run two processes on one database.
 - **Memory** lets you add, correct, pin and forget entries. Editing preserves
   the original source, category and use count. A correction replaces the
   previous search vector. A stale edit is refused if the content changed.
-- Each turn has a six-minute deadline. Stop explicitly to cancel. Closing
-  the tab leaves work running. A server restart marks unfinished turns
+- Text channel turns time out after six minutes. Press **Stop** to cancel.
+  Closing the tab leaves work running. A server restart marks unfinished turns
   interrupted and never resends them. The latest 20 per agent appear in
   Desk. Earlier text stays in the local SQLite database until **Clear desk**
   deletes all turns. This does not clear chat, memory or provider records.
 
-### Opt into other agents
+### Desktop apps and Team
 
-Cloud access starts **off**. To enable the two external agents, use up-to-date,
+Use **Apps** to open or focus [Claude Desktop or ChatGPT · Codex](../docs/native-apps.md).
+No task is sent by launching a window. Apps manage their own accounts and
+can resume online activity. The experimental [Linux host](host/README.md)
+groups native Wayland clients in one window. Window management and message
+sharing work independently.
+
+**Team** starts off. Follow the [Team setup guide](../docs/team.md) to
+prepare the Claude extension and Codex MCP settings locally. No global
+configuration changes happen automatically. You can select **Enable Team**
+and try **Ask locally** with only Seymour connected. Local Team requests
+use the resident model without workspace access, private memory or tools.
+
+With Team enabled, connected apps can ask Seymour for short text tasks
+and read his replies directly. Review every handoff to a desktop app in
+Desk. Approval adds that text to its inbox. Ask the receiving agent to
+call `team_inbox` to collect it. No agent wakes automatically.
+**Turn off** clears the board and closes the local sockets. Previously
+read messages may remain in the apps.
+
+### Optional CLI text channels
+
+External CLI turns start **off**. To enable them, use up-to-date,
 official [Claude Code](https://code.claude.com/docs/en/cli-reference) and
 [Codex CLI](https://developers.openai.com/codex/noninteractive/) on the
 server's PATH, already signed in by their own account flows. Set
@@ -134,7 +156,8 @@ back to an unrestricted shell if the sandbox executable is missing.
 ### Reproduction and credits
 
 ```sh
-.venv/bin/python -m pytest -q tests/test_desk.py tests/test_eyelinux.py
+.venv/bin/python -m pytest -q tests/test_desk.py tests/test_eyelinux.py \
+  tests/test_native_apps.py tests/test_team.py
 .venv/bin/python -I -B scripts/check_desk.py
 npm run typecheck
 npm run build
@@ -143,9 +166,11 @@ npm run build
 The browser check needs Playwright's Chromium already present. It runs on
 loopback with an isolated database, a synthetic scheduler input and two
 in-process test providers. It checks opt-in, approval, cancellation, search,
-handoffs, code wrapping, history, narrow screens and memory edits. The generated
-`out/desk-empty.png`, `out/desk-turn.png` and `out/desk-compare.png` previews
-show synthetic test data. No provider signs in or receives a message.
+handoffs, code wrapping, history, narrow screens and memory edits. It also
+checks Team review and inbox access on a temporary local service. The
+`out/desk-empty.png`, `out/desk-turn.png`, `out/desk-compare.png` and
+`out/desk-team.png` previews show synthetic test data. No provider signs
+in or receives a message.
 
 [T3 Code](https://github.com/pingdotgg/t3code) inspired the single service
 and side-by-side comparison. The sidebar and shared reading width draw
@@ -175,10 +200,17 @@ Open [Desk](http://127.0.0.1:8765/#desk) after startup. Use `--port`
 to choose another loopback port. One resident text decoder serves one
 request at a time. Each turn resets its cache. The 2,048-token window
 includes instructions, memory and up to 256 greedy reply tokens.
-Only Desk, Memory, preferences and local status are available. External
-agents, desktop control, tools and model management stay disabled.
-Ctrl+C discards this run’s database and memory. Browser preferences may
-persist. Run `.venv/bin/python -m pytest -q tests/test_desk_qwen4.py`
+Desk, Memory, preferences and local status work in this preview. **Apps**
+can open or focus the two recognized desktop apps on your explicit click.
+[Team](../docs/team.md) is optional. Local Team tasks share the decoder
+and omit private memory. Connected apps can collect approved messages
+and ask Seymour for help. For a fully local test, leave Team off and avoid
+opening external apps. CLI turns, general window management, agent tools
+and model management stay disabled.
+
+Ctrl+C discards this run’s database, memory and Team board. Browser
+preferences, connector files, app settings and any copies already read
+by an app can persist. Run `.venv/bin/python -m pytest -q tests/test_desk_qwen4.py`
 to exercise the adapter with stand-ins and no model or listening socket.
 
 ### Offline MLX acceptance check on macOS
@@ -198,8 +230,9 @@ Short-answer latency is a functional check only.
 
 For a temporary interactive session, add `--serve` before the checkpoint
 path. Open [Desk](http://127.0.0.1:8765/#desk). Use Desk and Memory only
-in this preview. Other tools, network actions and account integrations are
-disabled, and replies are capped at 64 tokens. Stop with Ctrl+C. Temporary
+in this preview. Team and external CLI turns are disabled. Native app
+buttons can still open separate online apps, so skip those for an offline
+check. Replies are capped at 64 tokens. Stop with Ctrl+C. Temporary
 server data is deleted on exit. The browser's UI preferences may persist.
 
 The suggested shortcut avoids the YouTube binding in
