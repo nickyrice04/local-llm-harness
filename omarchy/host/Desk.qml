@@ -71,6 +71,13 @@ Window {
         Accessible.name: caption
         Accessible.onPressAction: picked()
     }
+    Rectangle {
+        anchors.top: parent.top
+        width: parent.width
+        height: 46
+        color: "#10121b"
+        Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: "#292f42" }
+    }
     Row {
         id: bar
         x: 10
@@ -140,6 +147,11 @@ Window {
                 id: deskOutput
                 window: shell
                 sizeFollowsWindow: true
+            }
+            // Our strip frames Desk. Keep native title controls for the
+            // other apps, including any extra windows they might create.
+            XdgDecorationManagerV1 {
+                preferredMode: pane.slot === 0 ? XdgToplevel.ServerSideDecoration : XdgToplevel.ClientSideDecoration
             }
             XdgShell {
                 onToplevelCreated: (toplevel, xdgSurface) => {

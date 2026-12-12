@@ -3,7 +3,8 @@ set -eu
 case "${1:-desk}" in
   desk) page='#desk' ;;
   chat) page='' ;;
-  *) echo "Usage: summon [desk|chat]" >&2; exit 2 ;;
+  apps) page='apps' ;;
+  *) echo "Usage: summon [desk|chat|apps]" >&2; exit 2 ;;
 esac
 systemctl --user start seymour.service
 # Starting the service returns before the model handshake finishes. Never
@@ -17,6 +18,11 @@ while ! curl --noproxy '*' --silent --fail --max-time 1 http://127.0.0.1:8765/ap
   attempt=$((attempt+1))
   sleep 1
 done
+if [ "$page" = apps ]; then
+  # Explicit desktop-app opt-in. Never route this through a CLI or web fallback.
+  here=$(CDPATH= cd -P "$(dirname "$0")" && pwd)
+  exec python3 -I -B "$here/host/start.py" --open desk claude codex
+fi
 if [ -n "$page" ] && hyprctl -j clients 2>/dev/null | python3 -I -c '
 import json,sys
 sys.exit(0 if any(x.get("class") == "seymour-desk" and x.get("mapped")

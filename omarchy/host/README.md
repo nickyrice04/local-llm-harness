@@ -26,7 +26,11 @@ Use the following only when ready to launch the selected apps and resume their s
 python3 -I -B omarchy/host/start.py --open desk claude codex
 ```
 
-Omit unavailable clients, for example `--open desk`. Only the named clients run.
+For a single shortcut once the user service is configured and all clients
+are installed, `omarchy/summon apps` starts the service, waits for Desk and runs
+the same command. Only bind it to a key if opening both apps is desired.
+The regular shortcut stays local. Use the direct Python command to
+omit unavailable clients, for example `--open desk`. Only the named clients run.
 The first one is selected at startup. For example, `--open codex desk` starts on
 Codex. Use the tabs at the top to switch apps. Inside the host, Desk replaces
 the usual desktop launch buttons with shortcut hints for the requested tabs
@@ -47,7 +51,16 @@ server, use only code and clients you trust. The host provides window management
 On December 11, 2026 in a disposable ARM Linux VM, Qt 6.12 displayed three separate
 Qt processes through three sockets in one offscreen window. Every process reported
 focus and resizing from width 1,500 to 399 after switching from tabs to tiles. The
-image showed all three surfaces together. Qt used software rendering. Hardware EGL,
+image showed all three surfaces together. A second test ran the installed
+Chromium in Wayland app mode with the built Desk page and synthetic loopback
+responses. Desk filled its tab, then resized beside two separate Qt test clients.
+The host requests [server-side decorations](https://doc.qt.io/qt-6/qtwaylandcompositor-server-side-decoration-example.html)
+for the Desk pane, which eliminated the stacked title bars in this test. Other
+apps keep their own controls. Chromium attempted background registration
+with a fresh profile in the initial trial. The final launcher restricts name
+resolution in the temporary Desk browser. The registration message disappeared
+in the repeat. This is no guarantee of network isolation. Use a regular browser
+for external links. These browser flags do not apply to the two native apps. Qt used software rendering. Hardware EGL,
 text input methods, accelerated Chromium, system dialogs, the two vendor clients,
 account sessions, drag and drop, clipboard and native Hyprland are unverified.
 The VM had Chromium and Qt but lacked both vendor clients. macOS uses separate

@@ -53,7 +53,10 @@ Use **Apps** to open or focus [Claude Desktop or ChatGPT · Codex](../docs/nativ
 No task is sent by launching a window. Apps manage their own accounts and
 can resume online activity. The experimental [Linux host](host/README.md)
 groups native Wayland clients in one window. Window management and message
-sharing work independently.
+sharing work independently. After checking the host prerequisites and saving
+and quitting existing standalone app windows, use `omarchy/summon apps` to
+start the service and request all three native panes. This can resume both
+online accounts. Plain `omarchy/summon` keeps its existing local behavior.
 
 **Team** starts off. Follow the [Team setup guide](../docs/team.md) to
 prepare the Claude extension and Codex MCP settings locally. No global

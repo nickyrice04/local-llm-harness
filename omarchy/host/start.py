@@ -59,7 +59,9 @@ def client(name, prefix, profile, requested=()):
         argv.extend([f"--app=http://127.0.0.1:8765/?host=wayland&apps={apps}#desk",
                      "--user-data-dir=" + profile,
                      "--no-first-run", "--no-default-browser-check", "--disable-background-networking",
-                     "--disable-sync"])
+                     "--disable-sync",
+                     # Only Desk needs this ephemeral browser. Keep its requests local.
+                     "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1"])
     return argv, env
 
 
