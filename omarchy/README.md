@@ -26,10 +26,17 @@ code and append `#desk` to its URL. Never run two processes on one database.
   explicit. **Follow up** quotes the previous exchange into the draft.
   Edit it before sending. **→ Codex** or **→ Claude** prepares a review
   the same way. Choosing several recipients starts parallel turns.
-- The central screen follows the local scheduler. Slots, model swaps,
-  waiting work, approval requests and task status drive the picture.
-  The two outside columns show their own status. CLI availability means
-  the command was found, not that the account is signed in.
+- The sidebar shows real availability. **CLI found** means the command
+  is present. Sign-in remains unverified. Select an agent in the sidebar
+  to target it alone or use the recipient checkboxes for multiple agents.
+  The engine status at the upper right opens the scheduler and pixel scene.
+  Settings can pin a persistent monitor beside Chat.
+- **New task** starts a blank draft. **All activity** shows recent work.
+  Select a recent task to see its linked follow-ups. Opening a task
+  changes only the view. Use **Follow up** to include its text in a draft.
+  **⌘K** or **Ctrl+K** searches loaded prompts, replies and actions.
+  The columns button compares replies to the same prompt side by side.
+  Swipe horizontally in comparison mode on a narrow screen.
 - **Memory** lets you add, correct, pin and forget entries. Editing preserves
   the original source, category and use count. A correction replaces the
   previous search vector. A stale edit is refused if the content changed.
@@ -41,7 +48,7 @@ code and append `#desk` to its URL. Never run two processes on one database.
 
 ### Opt into other agents
 
-Cloud access starts **off**. To enable the two outside columns, use up-to-date,
+Cloud access starts **off**. To enable the two external agents, use up-to-date,
 official [Claude Code](https://code.claude.com/docs/en/cli-reference) and
 [Codex CLI](https://developers.openai.com/codex/noninteractive/) on the
 server's PATH, already signed in by their own account flows. Set
@@ -60,8 +67,7 @@ Claude runs in safe mode with built-in tools disabled and strict MCP
 configuration. Codex requests an ephemeral, read-only session that ignores
 user configuration, with shell and web search disabled. This relies on the
 installed CLI and its supported options. Old versions may fail. Desk shows
-a generic failure and never retries with wider permissions. The outside
-columns show final text, not hidden reasoning or tool traces. The cloud
+a generic failure and never retries with wider permissions. External replies show only final text. The cloud
 flow has been tested with stand-ins only.
 
 Keep uvicorn on loopback. These checks are for a single trusted user.
@@ -129,23 +135,27 @@ back to an unrestricted shell if the sandbox executable is missing.
 
 ```sh
 .venv/bin/python -m pytest -q tests/test_desk.py tests/test_eyelinux.py
-.venv/bin/python scripts/check_desk.py
+.venv/bin/python -I -B scripts/check_desk.py
 npm run typecheck
 npm run build
 ```
 
 The browser check needs Playwright's Chromium already present. It runs on
 loopback with an isolated database, a synthetic scheduler input and two
-in-process test providers. Its screenshot in `out/desk-preview.png` shows
-test availability, never a measured provider or model result.
+in-process test providers. It checks opt-in, approval, cancellation, search,
+handoffs, code wrapping, history, narrow screens and memory edits. The generated
+`out/desk-empty.png`, `out/desk-turn.png` and `out/desk-compare.png` previews
+show synthetic test data. No provider signs in or receives a message.
 
 [T3 Code](https://github.com/pingdotgg/t3code) inspired the single service
-and visible provider lanes. The local DeepSeek Harness subagent packages,
+and side-by-side comparison. The sidebar and shared reading width draw
+on the local DeepSeek Harness web client. The default dark theme draws
+on Omarchy’s Tokyo Night palette. The DeepSeek Harness subagent packages,
 [Oh My Pi's Agent Hub](https://github.com/can1357/oh-my-pi/blob/main/docs/agent-hub.md)
 and [Odysseus](https://github.com/odysseus-dev/odysseus) informed the
 separation of jobs and providers, individual stop controls and memory
 reindexing. The implementation is original AGPL-3.0-or-later code.
-Seymour's existing art drives the main window. The miniature Waybar
+Seymour's existing art drives the engine status panel. The miniature Waybar
 sprites are newly drawn for this size.
 
 ### Offline MLX acceptance check on macOS

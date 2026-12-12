@@ -46,6 +46,7 @@ export interface Prefs {
 /** The accent palette: name → hue (saturation/lightness live in CSS so
  *  dark and light themes can shade the same hue differently). */
 export const ACCENTS: Record<string, number> = {
+  "tokyo night": 220,
   gameboy: 90,      // the classic olive-green LCD
   sky: 205,         // calm blue
   mint: 160,        // fresh green-teal
@@ -79,12 +80,12 @@ export const BEZELS: Record<string, number> = {
 /** The defaults a fresh install wakes up with. */
 const DEFAULTS: Prefs = {
   theme: "dark",
-  accent: "gameboy",
+  accent: "tokyo night",
   avatarHue: 215,          // the classic blue monster from the reference art
   bezel: "console blue",   // the frame from the reference art
   motion: "full",
   railCollapsed: false,    // the full rail, until the eye is clicked
-  avatarSide: "right",     // the reserved column, where it always lived
+  avatarSide: "off",       // Settings can reserve a persistent left or right monitor
   avatarScreen: "theme",   // match the app's colors by default
   avatarPanelWidth: 290,
   avatarFrameHeight: 190,

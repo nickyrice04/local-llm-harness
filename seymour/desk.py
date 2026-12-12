@@ -166,7 +166,9 @@ def dispatch(names: list[str], prompt: str, parent: int | None) -> list[int]:
                 raise ValueError("Only a finished turn can be handed off.")
         if db.query(DeskTurn).filter(DeskTurn.status == "running", DeskTurn.agent.in_(names)).first():
             raise ValueError("An agent is still working. Stop that turn or wait for it to finish.")
-        rows = [DeskTurn(agent=name, prompt=prompt, parent=parent, started=time.time())
+        # A fan-out shares one intake time so Desk can show the prompt once.
+        admitted = time.time()
+        rows = [DeskTurn(agent=name, prompt=prompt, parent=parent, started=admitted)
                 for name in names]
         db.add_all(rows)
         db.commit()

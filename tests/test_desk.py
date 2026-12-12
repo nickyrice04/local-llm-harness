@@ -71,6 +71,7 @@ async def test_fanout_and_review(client, monkeypatch):
         assert (await c.post("desk", json=item)).status_code == 409
         await desk_wait()
         assert [r["status"] for r in desk.history()] == ["done"] * 3
+        assert len({r["started"] for r in desk.history()}) == 1
         assert sorted(outbox) == [("claude", item["prompt"]), ("codex", item["prompt"])]
         assert "Private local" in str(engine.served[0].messages)
         assert engine.served[0].tools is None

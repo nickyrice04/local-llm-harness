@@ -13,8 +13,10 @@ three eyes, he helps you *see more*.
 [Open the Eyelinux setup guide](omarchy/README.md) for the shared three-agent
 workspace, editable memory, Hyprland shortcut and Waybar companion.
 On a running instance, choose **Desk** or append `#desk` to the address.
-Seymour is local by default. The Claude and Codex columns need explicit
-opt-in and a review before each external send.
+Seymour is local by default. Claude and Codex need explicit opt-in and
+review before each external send. The task sidebar shows all three agents.
+Read their replies in a shared transcript or compare them side by side.
+Press **⌘K** or **Ctrl+K** to search recent tasks and actions.
 
 ## What it does
 
@@ -30,9 +32,8 @@ opt-in and a review before each external send.
 - **Soul**: Seymour's character is one Markdown file you can edit.
 - **Models**: search Hugging Face, download GGUFs with resumable progress,
   and swap brains — every swap re-measures what the model can actually do.
-- **The honest avatar**: the pixel Seymour in the corner is driven by real
-  scheduler state, never a timer. Typing at his little CRT = working; tea =
-  all caught up; zzz = the engine is loading.
+- **Engine status** follows the scheduler. Click the status in Desk to see
+  Seymour working or resting. Settings can pin the monitor beside Chat.
 
 ## The idea in one paragraph
 

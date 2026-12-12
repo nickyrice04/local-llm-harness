@@ -44,7 +44,7 @@ export function show(container: HTMLElement): ViewHandle {
       },
     }, newFact, el("button.primary", {}, "Remember"));
 
-    const query = el("input", { placeholder: "Test retrieval: what would chat inject for…?" });
+    const query = el("input", { placeholder: "Enter a question to test recall…" });
     const searchForm = el("form.composer", {
       onsubmit: async (event: Event) => {
         event.preventDefault();
@@ -117,17 +117,15 @@ export function show(container: HTMLElement): ViewHandle {
       ),
     ));
 
-    mount(container,
+    mount(container, el("div.memory-page", {},
       el("h2", {}, "Memory"),
-      el("p.muted", {}, "Everything Seymour remembers between conversations, "
-        + "with where each fact came from. Retrieval is hybrid: meaning "
-        + "(vectors) + wording (keywords) + freshness."),
+      el("p.muted", {}, "Review saved facts and their sources. Test a question to see which memories Chat would use."),
       addForm,
       searchForm,
       resultsCard,
       ...(rows.length ? rows : [el("p.muted", {}, "No memories yet. Chat with "
         + "Seymour, or teach it a fact above.")]),
-    );
+    ));
   }
 
   // Background additions (extractor, agent) update the view — only while

@@ -5,11 +5,7 @@
      (rail-collapsed, avatar-left, avatar-off) on <body>; styles.css reads
      both.
 
-     2026-09-16 — the UI overhaul: three framed columns on a dot-grid
-     page (the "pixel window" look — every panel is a .frame with a rivet
-     in each corner), one monospace face throughout, and a rail that
-     COLLAPSES to icons when the eye is clicked, giving the conversation
-     the room. -->
+     Desk has its own task sidebar and shares the same backend. -->
 <html lang="en">
 <head>
   <meta charset="utf-8">
@@ -17,7 +13,7 @@
   <title>Seymour</title>
   <!-- ?v=N busts the browser's cache when the bundle changes (bump on
        every release that touches app.js or styles.css). -->
-  <link rel="stylesheet" href="/styles.css?v=59">
+  <link rel="stylesheet" href="/styles.css?v=60">
   <!-- The favicon is Seymour's eye, drawn inline as SVG (no binary asset). -->
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' fill='%23faf5e9'/%3E%3Cellipse cx='50' cy='50' rx='38' ry='26' fill='none' stroke='%23262425' stroke-width='9'/%3E%3Ccircle cx='50' cy='50' r='14' fill='none' stroke='%23262425' stroke-width='9'/%3E%3C/svg%3E">
 </head>
@@ -30,16 +26,14 @@
     <div id="brand-panel" class="frame">
       <button id="brand" type="button" title="Collapse the rail (click the eye)"
               aria-label="collapse or expand the rail">
-        <!-- The "see more" eye — the PIXEL version (icons.ts), injected by
-             main.ts so the brand mark matches the rest of the icon set. -->
+        <!-- The same outline eye used for local turns in Desk. -->
         <span id="brand-eye"></span>
         <span class="brand-text">
-          <span class="brand-name">SEYMOUR</span>
-          <span class="brand-tag">Helping You See More</span>
+          <span class="brand-name">Seymour</span>
         </span>
       </button>
 
-      <!-- Navigation buttons are built by main.ts (pixel icon + label). -->
+      <!-- Navigation buttons are built by main.ts (outline icon + label). -->
       <div id="nav" class="frame" role="tablist"></div>
     </div>
 
@@ -113,6 +107,6 @@
   <!-- The first-launch onboarding tour mounts itself here when needed. -->
   <div id="overlay-root"></div>
 
-  <script src="/app.js?v=59"></script>
+  <script src="/app.js?v=60"></script>
 </body>
 </html>

@@ -15,7 +15,7 @@ import { connect } from "./bus";
 import { Avatar } from "./avatar/avatar";
 import { initAvatarWindow } from "./avatar/window";
 import { initTheme, onPrefs, prefs, toggleRail } from "./theme";
-import { icon } from "./icons";
+import { symbol, type SymbolName } from "./symbol";
 import { maybeShowTour } from "./onboarding";
 import { initSessionsRail } from "./sessions";
 import * as chat from "./views/chat";
@@ -41,11 +41,10 @@ initTheme();
 // The event stream (reconnects itself forever).
 connect();
 connectProbe();                 // check_page's browser end (probe.ts)
-// The brand mark: the PIXEL eye, so every piece of chrome speaks the same
-// visual language. The whole brand block is the rail's collapse toggle
+// The whole brand block is the rail's collapse toggle
 // (2026-09-16): click the eye, the rail folds to an icon strip and the
 // conversation gets the width; click again, it unfolds.
-document.getElementById("brand-eye")?.append(icon("eye"));
+document.getElementById("brand-eye")?.append(symbol("seymour"));
 const brand = document.getElementById("brand") as HTMLButtonElement | null;
 if (brand) {
   const relabel = () => {
@@ -117,13 +116,12 @@ export function show(name: string): void {
   });
 }
 
-// Build the nav buttons: a pixel icon + a label each (the icon set lives
-// in icons.ts; emoji would fight the retro look). The order tells the
+// Build the navigation with the same symbols as Desk. The order tells the
 // product story: talk → discrete work → runs → the continuous seat →
 // everything that supports them. The label is its own span so the
 // collapsed rail can hide it and keep the icon; the title carries the
 // name for the tooltip that then stands in for it.
-const NAV: [string, string][] = [
+const NAV: [SymbolName, string][] = [
   ["chat", "Chat"], ["desk", "Desk"], ["trajectory", "Trajectory"], ["research", "Research"],
   ["primary", "Primary"], ["models", "Models"], ["memory", "Memory"],
   ["gallery", "Gallery"], ["soul", "Soul"], ["settings", "Settings"],
@@ -139,7 +137,7 @@ for (const [name, label] of NAV) {
   const text = document.createElement("span");
   text.className = "nav-label";
   text.textContent = label;
-  button.append(icon(name), text);
+  button.append(symbol(name), text);
   button.onclick = () => show(name);
   navBox.append(button);
 }

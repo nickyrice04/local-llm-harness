@@ -37,14 +37,13 @@ import { icon } from "../icons";
 import { renderMarkdown } from "../md";
 import type { ViewHandle } from "../main";
 import { show as showView } from "../main";
-import { drawScene } from "../avatar/scene";
+import { symbol } from "../symbol";
 import { openDocument } from "../docviewer";
 import { isVisible as filesVisible, openFile as openInCode, show as showFiles } from "../code";
 import { cardProgress, cardSettle, codeCard } from "../codecard";
 import { todoPanel, todoUpdate, toolCard, toolCardSettle, type ToolResult } from "../toolcards";
 import { refreshSessions } from "../sessions";
 import * as session from "../session";
-import { ACCENTS, prefs, resolvedTheme } from "../theme";
 import { setVitals } from "../avatar/window";
 
 /** The active conversation id — module-level so it survives view switches. */
@@ -93,26 +92,11 @@ export function show(container: HTMLElement): ViewHandle {
 
   // ---- The message column -------------------------------------------------
   const log = el("div.chat-log");
-  let heroTicker: number | null = null;
-
   function renderHero(): void {
-    const hour = new Date().getHours();
-    const hello = hour < 5 ? "Up late? Me too." : hour < 12 ? "Good morning!" : hour < 18 ? "Good afternoon!" : "Good evening!";
-    const canvas = el("canvas.hero-canvas") as unknown as HTMLCanvasElement;
-    canvas.width = 256; canvas.height = 140;
-    let frame = 0;
-    const paint = () => drawScene(canvas.getContext("2d")!, {
-      state: "play", frame, blink: frame === 1 && Math.random() < 0.3, onBattery: false, theme: resolvedTheme(),
-      avatarHue: prefs().avatarHue, screen: prefs().avatarScreen, accentHue: ACCENTS[prefs().accent] ?? 90,
-    });
-    if (heroTicker !== null) clearInterval(heroTicker);
-    heroTicker = setInterval(() => { frame = 1 - frame; paint(); }, 600) as unknown as number;
-    paint();
-    mount(log, el("div.hero", {}, canvas, el("h2", {}, hello),
-      el("p.muted", {}, "Pick a mode and a workspace, then ask. / for commands, @ for files.")));
+    mount(log, el("div.hero", {}, el("h2", {}, "New conversation"),
+      el("p.muted", {}, "Choose a mode and workspace. Use / for commands and @ for files.")));
   }
   function clearHero(): void {
-    if (heroTicker !== null) { clearInterval(heroTicker); heroTicker = null; }
     log.querySelector(".hero")?.remove();
   }
 
@@ -123,7 +107,7 @@ export function show(container: HTMLElement): ViewHandle {
     if (role === "assistant") { if (text) renderMarkdown(body, text); }
     else body.textContent = text;
     const rowEl = role === "assistant"
-      ? el("div.msg-row.assistant", {}, el("div.msg-avatar", { title: "Seymour" }, icon("eye")), body)
+      ? el("div.msg-row.assistant", {}, el("div.msg-avatar", { title: "Seymour" }, symbol("seymour")), body)
       : el("div.msg-row.user", {}, el("div.msg-avatar.user", { title: "you" }, icon("user")), body);
     rowEl.dataset.index = String(index);
     if (runId) rowEl.dataset.run = runId;
@@ -825,7 +809,6 @@ export function show(container: HTMLElement): ViewHandle {
   return {
     destroy() {
       destroyed = true; aborter?.abort();
-      if (heroTicker !== null) clearInterval(heroTicker);
       if (reloadTimer !== null) clearTimeout(reloadTimer);
       closeMenu(); subs.forEach((u) => u());
     },
