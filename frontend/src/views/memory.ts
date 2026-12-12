@@ -6,7 +6,7 @@
  * can see precisely what would be injected for any question.
  */
 
-import { get, post, del } from "../api";
+import { get, post, put, del } from "../api";
 import { on } from "../bus";
 import { el, mount } from "../dom";
 import type { ViewHandle } from "../main";
@@ -19,15 +19,19 @@ const SOURCES: Record<string, string> = {
 };
 
 export function show(container: HTMLElement): ViewHandle {
+  let editing = false, closed = false, revision = 0;
   const subs: (() => void)[] = [];             // bus unsubscribes for destroy()
 
   /** Redraw the whole view (optionally with search results on top). */
   async function refresh(searchResults?: { content: string; score: number }[]): Promise<void> {
+    if (editing || closed) return;
+    const request = ++revision;
     const memories = await get<{
       id: number; content: string; kind: string; source: string;
       pinned: boolean; uses: number; created_at: string;
     }[]>("/api/memories");
 
+    if (editing || closed || revision !== request) return;
     // ---- Add + search controls ------------------------------------------
     const newFact = el("input", { placeholder: "Teach Seymour a fact to remember…" });
     const addForm = el("form.composer", {
@@ -84,8 +88,31 @@ export function show(container: HTMLElement): ViewHandle {
             refresh();
           },
         }, memory.pinned ? "Unpin" : "Pin"),
+        el("button", {
+          onclick: (event) => {
+            if (editing) return;
+            editing = true;
+            const row = (event.currentTarget as HTMLElement).closest(".card")!;
+            const field = el("textarea", { value: memory.content, rows: 3, "aria-label": "Correct this memory" });
+            const error = el("span", {role: "alert"});
+            const close = () => { editing = false; void refresh(); };
+            const save = el<"button">("button.primary", {onclick: async () => {
+              save.disabled = true;
+              try {
+                await put(`/api/memories/${memory.id}`, {content: field.value, previous: memory.content});
+                close();
+              } catch (e) { error.textContent = String(e); save.disabled = false; }
+            }}, "Save correction");
+            row.replaceChildren(field, el("div.row", {}, save, el("button", {onclick: close}, "Cancel"), error));
+            field.focus();
+          },
+        }, "Edit"),
         el("button.danger", {
-          onclick: async () => { await del(`/api/memories/${memory.id}`); refresh(); },
+          onclick: async () => {
+            if (!confirm("Forget this memory? This cannot be undone.")) return;
+            await del(`/api/memories/${memory.id}`);
+            refresh();
+          },
         }, "Forget"),
       ),
     ));
@@ -108,5 +135,5 @@ export function show(container: HTMLElement): ViewHandle {
   subs.push(on("memory", () => { refresh(); }));
 
   refresh();
-  return { destroy: () => subs.forEach((u) => u()) };
+  return { destroy: () => { closed = true; subs.forEach((u) => u()); } };
 }

@@ -6,6 +6,7 @@ from pydantic import BaseModel
 from seymour.memory.store import (
     add_memory,
     delete_memory,
+    edit_memory,
     list_memories,
     retrieve,
     set_pinned,
@@ -40,6 +41,25 @@ async def create(body: NewMemory):
     if not body.content.strip():
         raise HTTPException(422, "content must not be empty")
     return await add_memory(body.content, kind=body.kind, source="user")
+
+
+class Correction(BaseModel):
+    content: str
+    previous: str
+
+
+@router.put("/{memory_id}")
+async def correct(memory_id: int, body: Correction):
+    if not body.content.strip():
+        raise HTTPException(422, "Please enter a fact.")
+    result = await edit_memory(memory_id, body.content, body.previous)
+    if result == "missing":
+        raise HTTPException(404, "That fact was deleted.")
+    if result == "duplicate":
+        raise HTTPException(409, "Another memory already says that.")
+    if result == "stale":
+        raise HTTPException(409, "That fact changed. Cancel and reopen it to see the latest text.")
+    return {"id": memory_id}
 
 
 @router.post("/{memory_id}/pin")

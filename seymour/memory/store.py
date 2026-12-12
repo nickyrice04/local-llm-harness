@@ -74,6 +74,41 @@ def _recency(entry: MemoryEntry) -> float:
     return 1.0 / (1.0 + age_days * 0.05)
 
 
+async def _embedding(content: str) -> tuple[list[float], str]:
+    # On any failure, fall back to keyword-only retrieval. An edit
+    # must never retain a vector computed for the previous text.
+    try:
+        model = emb.active
+        return (await model.embed([content]))[0], model.name
+    except Exception:
+        logger.warning("embedding failed; storing memory keyword-only")
+        return [], "none"
+
+
+async def edit_memory(memory_id: int, content: str, previous: str) -> str:
+    """Reindex in place. Preserve origin, pin, kind, use count and creation time."""
+    content = content.strip()
+    if not content:
+        raise ValueError("content must not be empty")
+    vector, name = await _embedding(content)
+    with SessionLocal() as db:
+        entry = db.get(MemoryEntry, memory_id)
+        if entry is None:
+            return "missing"
+        if entry.content != previous:
+            return "stale"
+        others = db.query(MemoryEntry).filter(MemoryEntry.id != memory_id)
+        if any(row.content.strip().casefold() == content.casefold() for row in others):
+            return "duplicate"
+        changed = db.query(MemoryEntry).filter_by(id=memory_id, content=previous).update(
+            {"content": content, "embedder": name, "embedding": json.dumps(vector)})
+        if not changed:
+            return "stale"
+        db.commit()
+    bus.publish("memory", "edited", id=memory_id)
+    return "ok"
+
+
 async def add_memory(content: str, kind: str = "fact", source: str = "user") -> dict:
     """Store one fact — unless we already know it.
 
@@ -86,15 +121,7 @@ async def add_memory(content: str, kind: str = "fact", source: str = "user") -> 
     # Unknown categories degrade to "fact" — one vocabulary, everywhere.
     if kind not in CATEGORIES:
         kind = "fact"
-    # Embed first; on any embedder failure store with an empty vector —
-    # a fact without a vector still works via keyword retrieval. Memory
-    # must degrade, never block (reference implementation's rule).
-    try:
-        vector = (await emb.active.embed([content]))[0]
-        embedder_name = emb.active.name
-    except Exception:
-        logger.exception("embedding failed; storing memory keyword-only")
-        vector, embedder_name = [], "none"
+    vector, embedder_name = await _embedding(content)
 
     with SessionLocal() as db:
         for existing in db.query(MemoryEntry).all():
